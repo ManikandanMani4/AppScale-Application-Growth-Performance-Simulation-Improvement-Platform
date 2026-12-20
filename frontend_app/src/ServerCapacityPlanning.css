@@ -1,0 +1,295 @@
+
+.scp-page {
+  width: 100%;
+  color: #172f4f;
+}
+
+.scp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 26px;
+  gap: 20px;
+}
+
+.scp-eyebrow {
+  color: #2869d8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.scp-header h1 {
+  font-size: 28px;
+  margin: 7px 0;
+}
+
+.scp-header p {
+  color: #77859a;
+  margin: 0;
+  font-size: 14px;
+}
+
+.scp-header-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: #eaf1ff;
+  color: #2869d8;
+  flex-shrink: 0;
+}
+
+.scp-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.5fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.scp-card {
+  background: #ffffff;
+  border: 1px solid #e7edf5;
+  border-radius: 15px;
+  padding: 21px;
+  box-shadow: 0 4px 15px rgba(28, 53, 87, 0.035);
+}
+
+.scp-card h2 {
+  font-size: 17px;
+  margin: 0 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.scp-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.scp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scp-field label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #354963;
+}
+
+.scp-field input,
+.scp-field select {
+  width: 100%;
+  height: 43px;
+  border: 1px solid #dce4ef;
+  border-radius: 9px;
+  padding: 0 12px;
+  color: #172f4f;
+  background: #fbfcfe;
+  outline: none;
+  font-size: 13px;
+}
+
+.scp-field input:focus,
+.scp-field select:focus {
+  border-color: #2869d8;
+  box-shadow: 0 0 0 3px rgba(40, 105, 216, 0.09);
+}
+
+.scp-field small {
+  color: #8995a7;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.scp-results {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.scp-main-result {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  background: #f0f5ff;
+  border-color: #dce8ff;
+}
+
+.scp-result-icon {
+  width: 53px;
+  height: 53px;
+  display: grid;
+  place-items: center;
+  background: #2869d8;
+  color: white;
+  border-radius: 13px;
+}
+
+.scp-main-result span,
+.scp-cost-card span {
+  font-size: 13px;
+  color: #61738d;
+}
+
+.scp-main-result h2,
+.scp-cost-card h2 {
+  font-size: 30px;
+  margin: 4px 0;
+}
+
+.scp-main-result small,
+.scp-cost-card small {
+  color: #8995a7;
+  font-size: 11px;
+}
+
+.scp-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.scp-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #2869d8;
+}
+
+.scp-metric span {
+  color: #75839a;
+  font-size: 12px;
+}
+
+.scp-metric strong {
+  color: #172f4f;
+  font-size: 23px;
+}
+
+.scp-utilization {
+  margin-bottom: 22px;
+}
+
+.scp-utilization:last-child {
+  margin-bottom: 0;
+}
+
+.scp-util-heading {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.scp-util-heading strong {
+  color: #2869d8;
+}
+
+.scp-progress {
+  height: 10px;
+  background: #edf1f7;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.scp-progress-fill {
+  height: 100%;
+  border-radius: 20px;
+  transition: width 0.3s ease;
+}
+
+.scp-progress-fill.low {
+  background: #16a36a;
+}
+
+.scp-progress-fill.medium {
+  background: #e6a23c;
+}
+
+.scp-progress-fill.high {
+  background: #e05252;
+}
+
+.scp-cost-card {
+  background: #f8faff;
+}
+
+.scp-risk-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  color: #16a36a;
+  background: #f1fbf6;
+  border-color: #d9f1e4;
+}
+
+.scp-risk-card strong {
+  font-size: 14px;
+}
+
+.scp-risk-card p {
+  color: #718399;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+
+.scp-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 20px;
+  padding: 15px;
+  background: #fff8eb;
+  border: 1px solid #f4e6c9;
+  border-radius: 12px;
+  color: #a36a16;
+}
+
+.scp-disclaimer svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.scp-disclaimer p {
+  color: #796b55;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .scp-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .scp-header h1 {
+    font-size: 22px;
+  }
+
+  .scp-header-icon {
+    width: 45px;
+    height: 45px;
+  }
+
+  .scp-card {
+    padding: 16px;
+  }
+
+  .scp-metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .scp-metric strong {
+    font-size: 19px;
+  }
+}

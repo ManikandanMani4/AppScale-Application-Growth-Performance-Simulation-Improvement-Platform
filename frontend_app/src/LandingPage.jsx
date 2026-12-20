@@ -1,10 +1,10 @@
 
-import React from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Activity, BarChart3, Cloud, ShieldCheck, ArrowRight,
-  TrendingUp, Zap, Code2, Layers, Gauge, Server,
-  Menu, CheckCircle2, Sparkles
+  TrendingUp, Code2, Layers, Gauge, Server,
+  CheckCircle2, Sparkles
 } from "lucide-react";
 import "./LandingPage.css";
 
@@ -23,8 +23,9 @@ const fadeUp = {
 };
 
 function LandingPage() {
+  const navigate = useNavigate();
   const openWorkspace = () => {
-    window.location.href = "/workspace";
+    navigate("/login");
   };
 
   return (

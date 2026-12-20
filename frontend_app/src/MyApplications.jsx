@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -13,9 +13,15 @@ import {
   FolderOpen,
   ExternalLink,
 } from "lucide-react";
-import "./MyApplications.css";
 
-const STORAGE_KEY = "appscale_applications";
+import {
+  getApplications,
+  createApplication,
+  updateApplication,
+  deleteApplication,
+} from "./services/api";
+
+import "./MyApplications.css";
 
 const emptyForm = {
   name: "",
@@ -26,42 +32,96 @@ const emptyForm = {
   sourceValue: "",
 };
 
-function MyApplications() {
-  const [applications, setApplications] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch {
-      return [];
-    }
-  });
+function normalizeApplication(app) {
+  return {
+    id: app.id,
+    name: app.app_name ?? app.name ?? "",
+    type: app.app_type ?? app.type ?? "Web Application",
+    description: app.description ?? "",
+    technologies: app.technologies ?? "",
+    sourceType: app.source_type ?? app.sourceType ?? "Website URL",
+    sourceValue: app.source_value ?? app.sourceValue ?? "",
+    createdAt: app.created_at ?? app.createdAt ?? null,
+  };
+}
 
+function MyApplications() {
+  const [applications, setApplications] = useState([]);
   const [search, setSearch] = useState("");
+
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
 
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  // Load applications from FastAPI
+  const loadApplications = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await getApplications();
+
+      const records = Array.isArray(response)
+        ? response
+        : response.applications ?? [];
+
+      setApplications(records.map(normalizeApplication));
+    } catch (err) {
+      setError(err.message || "Unable to load applications.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(applications));
-  }, [applications]);
+    let active = true;
+    getApplications()
+      .then((response) => {
+        if (!active) return;
+        const records = Array.isArray(response)
+          ? response
+          : response.applications ?? [];
+        setApplications(records.map(normalizeApplication));
+        setError("");
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load applications.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const filteredApplications = applications.filter((app) => {
-    const query = search.toLowerCase();
+  // Search applications
+  const filteredApplications = useMemo(() => {
+    const query = search.toLowerCase().trim();
 
-    return (
-      app.name.toLowerCase().includes(query) ||
-      app.type.toLowerCase().includes(query) ||
-      app.technologies.toLowerCase().includes(query)
-    );
-  });
+    return applications.filter((app) => {
+      return (
+        app.name.toLowerCase().includes(query) ||
+        app.type.toLowerCase().includes(query) ||
+        app.technologies.toLowerCase().includes(query)
+      );
+    });
+  }, [applications, search]);
 
   const openAddForm = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setError("");
     setShowForm(true);
   };
 
   const openEditForm = (app) => {
     setEditingId(app.id);
+
     setForm({
       name: app.name,
       type: app.type,
@@ -70,50 +130,78 @@ function MyApplications() {
       sourceType: app.sourceType,
       sourceValue: app.sourceValue,
     });
+
+    setError("");
     setShowForm(true);
   };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
 
-  const handleSubmit = (event) => {
+  // Create or update application through FastAPI
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const applicationData = {
-      ...form,
-      name: form.name.trim(),
-      id: editingId || crypto.randomUUID(),
-      createdAt: editingId
-        ? applications.find((app) => app.id === editingId)?.createdAt
-        : new Date().toISOString(),
-    };
-
-    if (editingId) {
-      setApplications((previous) =>
-        previous.map((app) =>
-          app.id === editingId ? applicationData : app
-        )
-      );
-    } else {
-      setApplications((previous) => [applicationData, ...previous]);
+    if (!form.name.trim()) {
+      setError("Application name is required.");
+      return;
     }
 
-    setShowForm(false);
-    setEditingId(null);
-    setForm(emptyForm);
+    const applicationData = {
+      app_name: form.name.trim(),
+      app_type: form.type,
+      description: form.description.trim(),
+      technologies: form.technologies.trim(),
+      source_type: form.sourceType,
+      source_value: form.sourceValue.trim(),
+    };
+
+    try {
+      setSaving(true);
+      setError("");
+
+      if (editingId !== null) {
+        await updateApplication(editingId, applicationData);
+      } else {
+        await createApplication(applicationData);
+      }
+
+      await loadApplications();
+
+      setShowForm(false);
+      setEditingId(null);
+      setForm(emptyForm);
+    } catch (err) {
+      setError(err.message || "Unable to save application.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDelete = (id) => {
+  // Delete application through FastAPI
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this application?"
     );
 
-    if (confirmed) {
+    if (!confirmed) return;
+
+    try {
+      setError("");
+
+      await deleteApplication(id);
+
       setApplications((previous) =>
         previous.filter((app) => app.id !== id)
       );
+    } catch (err) {
+      setError(err.message || "Unable to delete application.");
     }
   };
 
@@ -135,7 +223,11 @@ function MyApplications() {
           </p>
         </div>
 
-        <button className="ma-primary-button" onClick={openAddForm}>
+        <button
+          className="ma-primary-button"
+          onClick={openAddForm}
+          type="button"
+        >
           <Plus size={19} />
           Add Application
         </button>
@@ -145,11 +237,21 @@ function MyApplications() {
         <div className="ma-summary-icon">
           <AppWindow size={23} />
         </div>
+
         <div>
           <span>Total Applications</span>
           <strong>{applications.length}</strong>
         </div>
       </div>
+
+      {error && !showForm && (
+        <div className="ma-form-note" role="alert">
+          {error}
+          <button type="button" onClick={loadApplications}>
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="ma-toolbar">
         <div className="ma-search">
@@ -164,11 +266,18 @@ function MyApplications() {
 
         <span className="ma-result-count">
           {filteredApplications.length}{" "}
-          {filteredApplications.length === 1 ? "application" : "applications"}
+          {filteredApplications.length === 1
+            ? "application"
+            : "applications"}
         </span>
       </div>
 
-      {filteredApplications.length > 0 ? (
+      {loading ? (
+        <div className="ma-empty">
+          <h3>Loading applications...</h3>
+          <p>Fetching your applications from the AppScale server.</p>
+        </div>
+      ) : filteredApplications.length > 0 ? (
         <div className="ma-grid">
           {filteredApplications.map((app) => {
             const Icon = getIcon(app.type);
@@ -188,6 +297,7 @@ function MyApplications() {
                     >
                       <Pencil size={17} />
                     </button>
+
                     <button
                       type="button"
                       title="Delete application"
@@ -199,6 +309,7 @@ function MyApplications() {
                 </div>
 
                 <h3>{app.name}</h3>
+
                 <span className="ma-type">{app.type}</span>
 
                 <p className="ma-description">
@@ -207,13 +318,12 @@ function MyApplications() {
 
                 <div className="ma-technologies">
                   <span>TECHNOLOGIES</span>
-                  <p>
-                    {app.technologies || "Not specified"}
-                  </p>
+                  <p>{app.technologies || "Not specified"}</p>
                 </div>
 
                 <div className="ma-card-footer">
                   <span>{app.sourceType}</span>
+
                   {app.sourceValue && (
                     <a
                       href={
@@ -250,7 +360,9 @@ function MyApplications() {
           </div>
 
           <h3>
-            {search ? "No matching applications" : "No applications added yet"}
+            {search
+              ? "No matching applications"
+              : "No applications added yet"}
           </h3>
 
           <p>
@@ -260,7 +372,11 @@ function MyApplications() {
           </p>
 
           {!search && (
-            <button className="ma-primary-button" onClick={openAddForm}>
+            <button
+              className="ma-primary-button"
+              onClick={openAddForm}
+              type="button"
+            >
               <Plus size={18} />
               Register Application
             </button>
@@ -272,7 +388,7 @@ function MyApplications() {
         <div
           className="ma-modal-overlay"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (event.target === event.currentTarget && !saving) {
               setShowForm(false);
             }
           }}
@@ -286,14 +402,18 @@ function MyApplications() {
             <div className="ma-modal-heading">
               <div>
                 <span className="ma-eyebrow">APPLICATION DETAILS</span>
+
                 <h2 id="ma-form-title">
-                  {editingId ? "Edit Application" : "Register Application"}
+                  {editingId !== null
+                    ? "Edit Application"
+                    : "Register Application"}
                 </h2>
               </div>
 
               <button
                 className="ma-close-button"
                 type="button"
+                disabled={saving}
                 onClick={() => setShowForm(false)}
                 aria-label="Close form"
               >
@@ -302,6 +422,12 @@ function MyApplications() {
             </div>
 
             <form onSubmit={handleSubmit}>
+              {error && (
+                <div className="ma-form-note" role="alert">
+                  {error}
+                </div>
+              )}
+
               <label>
                 Application Name *
                 <input
@@ -379,22 +505,31 @@ function MyApplications() {
               </label>
 
               <div className="ma-form-note">
-                This first version stores application details in this browser.
-                Actual ZIP uploads and GitHub connection will be implemented
-                later.
+                Application details are saved through the AppScale backend
+                and associated with your logged-in account. Actual ZIP
+                uploads and GitHub integration will be implemented later.
               </div>
 
               <div className="ma-form-actions">
                 <button
                   type="button"
                   className="ma-cancel-button"
+                  disabled={saving}
                   onClick={() => setShowForm(false)}
                 >
                   Cancel
                 </button>
 
-                <button type="submit" className="ma-primary-button">
-                  {editingId ? "Save Changes" : "Register Application"}
+                <button
+                  type="submit"
+                  className="ma-primary-button"
+                  disabled={saving}
+                >
+                  {saving
+                    ? "Saving..."
+                    : editingId !== null
+                      ? "Save Changes"
+                      : "Register Application"}
                 </button>
               </div>
             </form>
@@ -406,4 +541,3 @@ function MyApplications() {
 }
 
 export default MyApplications;
-    

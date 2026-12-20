@@ -1,122 +1,101 @@
-import MyApplications from "./MyApplications";
-import SimilarApplicationDiscovery from "./SimilarApplicationDiscovery";
-import ApplicationAnalysis from "./ApplicationAnalysis";
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  LayoutDashboard,
+  Activity,
   AppWindow,
-  ChartNoAxesCombined,
-  FileText,
-  Settings,
-  Bell,
-  Plus,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
+  Bell,
+  Calculator,
+  ChartNoAxesCombined,
+  ChevronRight,
+  FileText,
+  FolderOpen,
+  Gauge,
+  GitCompare,
+  Globe,
+  History,
+  LayoutDashboard,
+  Lightbulb,
+  LogOut,
+  Menu,
+  Plus,
+  Radio,
+  Scaling,
+  Server,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
-  Activity,
-  Server,
-  ShieldCheck,
-  Menu,
   X,
-  ChevronRight,
-  FolderOpen,
-  Clock3,
-  CircleHelp,
-  Upload,
-  GitBranch,
-  Globe,
-  BarChart3,
-  Gauge,
-  Lightbulb,
-  History,
-  Zap,
 } from "lucide-react";
 
+import ApplicationAnalysis from "./ApplicationAnalysis";
+import AutoScalingSimulation from "./AutoScalingSimulation";
+import CostEstimation from "./CostEstimation";
+import FailureSimulation from "./FailureSimulation";
+import FeatureComparison from "./FeatureComparison";
+import HistoryAnalysis from "./HistoryAnalysis";
+import ImprovementSuggestions from "./ImprovementSuggestions";
+import LiveMonitoring from "./LiveMonitoring";
+import MyApplications from "./MyApplications";
+import PerformanceAnalysis from "./PerformanceAnalysis";
+import ReportsAndAnalytics from "./ReportsAndAnalytics";
+import ScenarioComparison from "./ScenarioComparison";
+import ServerCapacityPlanning from "./ServerCapacityPlanning";
+import SimilarApplicationDiscovery from "./SimilarApplicationDiscovery";
+import TrafficPrediction from "./TrafficPrediction";
+import UserGrowthPrediction from "./UserGrowthPrediction";
+import { getApplications, getLoggedInUser } from "./services/api";
 import "./Workspace.css";
 
 const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "My Applications", icon: AppWindow },
-  { name: "Analysis & Simulation", icon: ChartNoAxesCombined },
+  { name: "Application Analysis", icon: ChartNoAxesCombined },
+  { name: "Similar Application Discovery", icon: Globe },
+  { name: "Feature Comparison", icon: GitCompare },
+  { name: "Improvement Suggestions", icon: Lightbulb },
+  { name: "User Growth Prediction", icon: TrendingUp },
+  { name: "Traffic Prediction", icon: Activity },
+  { name: "Server Capacity Planning", icon: Server },
+  { name: "Performance Analysis", icon: Gauge },
+  { name: "Cost Estimation", icon: Calculator },
+  { name: "Scenario Comparison", icon: BarChart3 },
+  { name: "History Analysis", icon: History },
+  { name: "Live Monitoring", icon: Radio },
+  { name: "Auto-Scaling Simulation", icon: Scaling },
+  { name: "Failure Simulation", icon: ShieldAlert },
   { name: "Reports", icon: FileText },
 ];
 
-const pageInfo = {
-  "My Applications": {
-    eyebrow: "APPLICATION MANAGEMENT",
-    title: "My Applications",
-    description:
-      "Register, organize and manage the applications you want to analyze.",
-    options: [
-      { title: "Register Application", description: "Add a new application to your workspace.", icon: Plus },
-      { title: "Upload ZIP Project", description: "Upload an application source-code ZIP file.", icon: Upload },
-      { title: "Connect GitHub", description: "Connect an authorized GitHub repository.", icon: GitBranch },
-      { title: "Add Website URL", description: "Register a public or authorized website.", icon: Globe },
-    ],
-  },
-  "Analysis & Simulation": {
-    eyebrow: "APPLICATION INTELLIGENCE",
-    title: "Analysis & Simulation",
-    description:
-      "Understand your application, identify improvement opportunities and simulate future conditions.",
-    options: [
-      { title: "Application Analysis", description: "Inspect application structure and capabilities.", icon: Activity },
-      { title: "Similar Application Discovery", description: "Discover publicly available similar applications.", icon: Globe },
-      { title: "Feature Comparison", description: "Compare identified application features.", icon: BarChart3 },
-      { title: "Improvement Suggestions", description: "Explore recommendations for your application.", icon: Lightbulb },
-      { title: "User Growth Prediction", description: "Explore possible future user-growth scenarios.", icon: TrendingUp },
-      { title: "Traffic Simulation", description: "Simulate different traffic conditions.", icon: Zap },
-      { title: "Server Capacity Planning", description: "Estimate infrastructure capacity requirements.", icon: Server },
-      { title: "Performance Analysis", description: "Review application performance indicators.", icon: Gauge },
-      { title: "Cost Estimation", description: "Estimate infrastructure costs.", icon: Activity },
-      { title: "Scenario Comparison", description: "Compare alternative simulation scenarios.", icon: BarChart3 },
-      { title: "History Analysis", description: "Review previous analysis results.", icon: History },
-      { title: "Live Monitoring", description: "View monitoring data when connected.", icon: Activity },
-      { title: "Auto-Scaling Simulation", description: "Explore scaling behavior under changing loads.", icon: TrendingUp },
-      { title: "Failure Simulation", description: "Explore application behavior under simulated failures.", icon: ShieldCheck },
-    ],
-  },
-  Reports: {
-    eyebrow: "INSIGHTS & DOCUMENTATION",
-    title: "Reports",
-    description:
-      "Access reports generated from application analysis and simulation activities.",
-    options: [
-      { title: "Analysis Reports", description: "Review application analysis results.", icon: FileText },
-      { title: "Simulation Reports", description: "Review growth and performance simulations.", icon: BarChart3 },
-      { title: "History", description: "Review previously generated reports.", icon: History },
-    ],
-  },
-  Settings: {
-    eyebrow: "WORKSPACE PREFERENCES",
-    title: "Settings",
-    description: "Manage your AppScale workspace preferences.",
-    options: [
-      { title: "Account Settings", description: "Manage your account information.", icon: Settings },
-      { title: "Workspace Settings", description: "Manage workspace preferences.", icon: AppWindow },
-      { title: "Notifications", description: "Manage notification preferences.", icon: Bell },
-    ],
-  },
-};
-
-function Workspace({ onExit }) {
+function Workspace({ onExit, backendStatus = "checking" }) {
   const [active, setActive] = useState("Dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
+  const currentUser = getLoggedInUser();
+  const displayName = currentUser?.full_name || currentUser?.email || "Developer";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "A";
 
   const changePage = (page) => {
     setActive(page);
     setMenuOpen(false);
   };
 
-  const handleExplore = () => {
-    changePage("Analysis & Simulation");
-  };
+  const statusLabel =
+    backendStatus === "connected"
+      ? "API & DB Connected"
+      : backendStatus === "degraded"
+        ? "API Online (DB Offline)"
+        : backendStatus === "disconnected"
+          ? "Backend Offline"
+          : "Checking API...";
 
   return (
     <div className="ws-app">
       {menuOpen && (
         <button
+          type="button"
           className="ws-mobile-overlay"
           aria-label="Close navigation"
           onClick={() => setMenuOpen(false)}
@@ -131,6 +110,7 @@ function Workspace({ onExit }) {
             <span>APPLICATION INTELLIGENCE</span>
           </div>
           <button
+            type="button"
             className="ws-close-menu"
             onClick={() => setMenuOpen(false)}
             aria-label="Close menu"
@@ -140,7 +120,6 @@ function Workspace({ onExit }) {
         </div>
 
         <div className="ws-sidebar-divider" />
-
         <div className="ws-menu-label">MAIN MENU</div>
 
         <nav className="ws-navigation">
@@ -148,11 +127,12 @@ function Workspace({ onExit }) {
             const Icon = item.icon;
             return (
               <button
+                type="button"
                 key={item.name}
                 className={`ws-nav-item ${active === item.name ? "active" : ""}`}
                 onClick={() => changePage(item.name)}
               >
-                <Icon size={21} />
+                <Icon size={19} />
                 <span>{item.name}</span>
                 {active === item.name && <span className="ws-active-dot" />}
               </button>
@@ -161,20 +141,29 @@ function Workspace({ onExit }) {
         </nav>
 
         <div className="ws-sidebar-bottom">
-          <div className="ws-menu-label">PREFERENCES</div>
+          <div className="ws-menu-label">ACCOUNT</div>
           <button
+            type="button"
             className={`ws-nav-item ${active === "Settings" ? "active" : ""}`}
             onClick={() => changePage("Settings")}
           >
-            <Settings size={21} />
+            <Settings size={19} />
             <span>Settings</span>
+          </button>
+          <button
+            type="button"
+            className="ws-nav-item"
+            onClick={onExit}
+          >
+            <LogOut size={19} />
+            <span>Sign Out</span>
           </button>
 
           <div className="ws-sidebar-divider ws-bottom-divider" />
 
           <div className="ws-version-card">
             <div className="ws-version-icon">
-              <Server size={22} />
+              <Server size={20} />
             </div>
             <div>
               <strong>AppScale Platform</strong>
@@ -190,6 +179,7 @@ function Workspace({ onExit }) {
         <header className="ws-header">
           <div className="ws-header-left">
             <button
+              type="button"
               className="ws-menu-toggle"
               onClick={() => setMenuOpen(true)}
               aria-label="Open navigation"
@@ -202,48 +192,111 @@ function Workspace({ onExit }) {
           </div>
 
           <div className="ws-header-right">
-            <div className="ws-environment">
-              <span />
-              Demo Environment
+            <div className="ws-environment" title="Backend connection status">
+              <span
+                style={{
+                  background:
+                    backendStatus === "connected"
+                      ? "#16a34a"
+                      : backendStatus === "degraded"
+                        ? "#f59e0b"
+                        : "#ef4444",
+                }}
+              />
+              {statusLabel}
             </div>
-            <button className="ws-header-icon" aria-label="Notifications">
+            <button
+              type="button"
+              className="ws-header-icon"
+              aria-label="Notifications"
+              onClick={() => changePage("Live Monitoring")}
+            >
               <Bell size={19} />
             </button>
             <button
+              type="button"
               className="ws-header-icon"
               aria-label="Settings"
               onClick={() => changePage("Settings")}
             >
               <Settings size={19} />
             </button>
-            <div className="ws-avatar">A</div>
+            <div className="ws-avatar" title={displayName}>
+              {initial}
+            </div>
           </div>
         </header>
 
-        
-<div className="ws-content">
-  {active === "Dashboard" ? (
-    <Dashboard
-      changePage={changePage}
-      handleExplore={handleExplore}
-    />
-  ) : active === "My Applications" ? (
-    <MyApplications />
-  ) : active === "Analysis & Simulation" ? (
-    <ApplicationAnalysis onNavigate={changePage} />
-  ) : active === "Similar Application Discovery" ? (
-    <SimilarApplicationDiscovery onNavigate={changePage} />
-  ) : (
-    <InnerPage page={active} changePage={changePage} />
-  )}
-</div>
-
+        <div className="ws-content">
+          {active === "Dashboard" ? (
+            <Dashboard
+              changePage={changePage}
+              displayName={displayName}
+            />
+          ) : active === "My Applications" ? (
+            <MyApplications />
+          ) : active === "Application Analysis" ? (
+            <ApplicationAnalysis onNavigate={changePage} />
+          ) : active === "Similar Application Discovery" ? (
+            <SimilarApplicationDiscovery onNavigate={changePage} />
+          ) : active === "Feature Comparison" ? (
+            <FeatureComparison onNavigate={changePage} />
+          ) : active === "Improvement Suggestions" ? (
+            <ImprovementSuggestions onNavigate={changePage} />
+          ) : active === "User Growth Prediction" ? (
+            <UserGrowthPrediction onNavigate={changePage} />
+          ) : active === "Traffic Prediction" ? (
+            <TrafficPrediction onNavigate={changePage} />
+          ) : active === "Server Capacity Planning" ? (
+            <ServerCapacityPlanning onNavigate={changePage} />
+          ) : active === "Performance Analysis" ? (
+            <PerformanceAnalysis onNavigate={changePage} />
+          ) : active === "Cost Estimation" ? (
+            <CostEstimation onNavigate={changePage} />
+          ) : active === "Scenario Comparison" ? (
+            <ScenarioComparison onNavigate={changePage} />
+          ) : active === "History Analysis" ? (
+            <HistoryAnalysis onNavigate={changePage} />
+          ) : active === "Live Monitoring" ? (
+            <LiveMonitoring onNavigate={changePage} />
+          ) : active === "Auto-Scaling Simulation" ? (
+            <AutoScalingSimulation onNavigate={changePage} />
+          ) : active === "Failure Simulation" ? (
+            <FailureSimulation onNavigate={changePage} />
+          ) : active === "Reports" ? (
+            <ReportsAndAnalytics onNavigate={changePage} />
+          ) : (
+            <SettingsView
+              currentUser={currentUser}
+              backendStatus={statusLabel}
+              onExit={onExit}
+            />
+          )}
+        </div>
       </main>
     </div>
   );
 }
 
-function Dashboard({ changePage, handleExplore }) {
+function Dashboard({ changePage, displayName }) {
+  const [appCount, setAppCount] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getApplications()
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : [];
+        setAppCount(rows.length);
+      })
+      .catch(() => {
+        if (active) setAppCount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const quickLinks = [
     {
       title: "My Applications",
@@ -253,15 +306,15 @@ function Dashboard({ changePage, handleExplore }) {
       action: () => changePage("My Applications"),
     },
     {
-      title: "Analysis & Simulation",
-      description: "Analyze, compare and simulate application behavior.",
+      title: "Application Analysis",
+      description: "Inspect ZIP archives, GitHub repos, or websites.",
       icon: ChartNoAxesCombined,
       color: "purple",
-      action: handleExplore,
+      action: () => changePage("Application Analysis"),
     },
     {
       title: "Reports",
-      description: "Access your analysis and simulation reports.",
+      description: "Generate and download analysis & simulation reports.",
       icon: FileText,
       color: "orange",
       action: () => changePage("Reports"),
@@ -277,15 +330,16 @@ function Dashboard({ changePage, handleExplore }) {
             APPLICATION INTELLIGENCE PLATFORM
           </div>
           <h1>
-            Welcome to AppScale<span>.</span>
+            Welcome back, {displayName}
+            <span>.</span>
           </h1>
           <p>
-            Your workspace to analyze, improve and prepare applications for
-            future growth.
+            Predict Growth. Simulate Performance. Improve Applications.
           </p>
         </div>
 
         <button
+          type="button"
           className="ws-primary-button"
           onClick={() => changePage("My Applications")}
         >
@@ -298,7 +352,7 @@ function Dashboard({ changePage, handleExplore }) {
         <div className="ws-hero-copy">
           <div className="ws-hero-pill">
             <Sparkles size={16} />
-            YOUR APPLICATION GROWTH JOURNEY
+            16 INTEGRATED MODULES
           </div>
 
           <h2>
@@ -307,25 +361,30 @@ function Dashboard({ changePage, handleExplore }) {
           </h2>
 
           <p>
-            Discover application insights, identify improvement opportunities,
-            simulate future growth and plan infrastructure with AppScale.
+            Discover application insights, compare features, simulate future
+            growth, evaluate resilience, and plan infrastructure with AppScale.
           </p>
 
           <div className="ws-hero-actions">
             <button
+              type="button"
               className="ws-hero-primary"
               onClick={() => changePage("My Applications")}
             >
               Get Started <ArrowRight size={19} />
             </button>
-            <button className="ws-hero-secondary" onClick={handleExplore}>
-              Explore Platform
+            <button
+              type="button"
+              className="ws-hero-secondary"
+              onClick={() => changePage("Application Analysis")}
+            >
+              Analyze Application
             </button>
           </div>
 
           <div className="ws-hero-footnote">
             <ShieldCheck size={17} />
-            One platform. Smarter application decisions.
+            Static inspection only — uploaded source code is never executed.
           </div>
         </div>
 
@@ -340,8 +399,8 @@ function Dashboard({ changePage, handleExplore }) {
               <TrendingUp size={21} />
             </div>
             <div>
-              <strong>Growth insights</strong>
-              <span>Explore predictions</span>
+              <strong>Growth &amp; Traffic</strong>
+              <span>Scenario forecasts</span>
             </div>
           </div>
 
@@ -350,8 +409,8 @@ function Dashboard({ changePage, handleExplore }) {
               <Activity size={21} />
             </div>
             <div>
-              <strong>Performance</strong>
-              <span>Analyze your app</span>
+              <strong>Monitoring</strong>
+              <span>Metrics &amp; alerts</span>
             </div>
           </div>
         </div>
@@ -361,8 +420,8 @@ function Dashboard({ changePage, handleExplore }) {
         <div className="ws-section-heading">
           <div>
             <div className="ws-eyebrow">YOUR WORKSPACE</div>
-            <h2>Everything you need to get started</h2>
-            <p>Choose a workspace area to continue.</p>
+            <h2>Quick actions</h2>
+            <p>Jump directly into a core workflow.</p>
           </div>
         </div>
 
@@ -371,6 +430,7 @@ function Dashboard({ changePage, handleExplore }) {
             const Icon = item.icon;
             return (
               <button
+                type="button"
                 className="ws-quick-card"
                 key={item.title}
                 onClick={item.action}
@@ -390,28 +450,29 @@ function Dashboard({ changePage, handleExplore }) {
       </section>
 
       <section className="ws-empty-overview">
-        <div className="ws-section-heading">
-          <div>
-            <div className="ws-eyebrow">WORKSPACE OVERVIEW</div>
-            <h2>Your application activity</h2>
-            <p>Your real statistics will appear here as you use AppScale.</p>
-          </div>
-        </div>
-
         <div className="ws-empty-card">
           <div className="ws-empty-icon">
             <FolderOpen size={28} />
           </div>
-          <h3>No applications registered yet</h3>
+          <h3>
+            {appCount === null
+              ? "Application workspace ready"
+              : appCount === 0
+                ? "No applications registered yet"
+                : `${appCount} registered ${appCount === 1 ? "application" : "applications"}`}
+          </h3>
           <p>
-            Add your first application to begin analysis, feature discovery
-            and performance simulation.
+            {appCount === null
+              ? "Connect MySQL to persist and track your application portfolio."
+              : "Manage applications, run static analyses, and generate reports."}
           </p>
           <button
+            type="button"
             className="ws-outline-button"
             onClick={() => changePage("My Applications")}
           >
-            Register an application <ArrowRight size={17} />
+            {appCount ? "View My Applications" : "Register an application"}{" "}
+            <ArrowRight size={17} />
           </button>
         </div>
       </section>
@@ -424,70 +485,39 @@ function Dashboard({ changePage, handleExplore }) {
   );
 }
 
-function InnerPage({ page, changePage }) {
-  const data = pageInfo[page] || pageInfo["My Applications"];
-
+function SettingsView({ currentUser, backendStatus, onExit }) {
   return (
     <section className="ws-inner-page">
-      <div className="ws-eyebrow">{data.eyebrow}</div>
-
+      <div className="ws-eyebrow">WORKSPACE PREFERENCES</div>
       <div className="ws-inner-heading">
         <div>
-          <h1>{data.title}</h1>
-          <p>{data.description}</p>
+          <h1>Settings</h1>
+          <p>Account details and platform connectivity status.</p>
         </div>
-
-        {page === "My Applications" && (
-          <button className="ws-primary-button" onClick={() => alert("Application registration will be connected to the backend in a later development step.")}>
-            <Plus size={19} />
-            Add Application
-          </button>
-        )}
       </div>
-
-      {page === "My Applications" && (
-        <div className="ws-empty-card ws-app-empty">
-          <div className="ws-empty-icon">
-            <FolderOpen size={28} />
-          </div>
-          <h3>No applications added yet</h3>
-          <p>
-            Start by uploading a ZIP project, connecting an authorized
-            repository or adding a website URL.
-          </p>
-        </div>
-      )}
 
       <div className="ws-option-grid">
-        {data.options.map((option) => {
-          const Icon = option.icon;
-          return (
-            <button
-              className="ws-option-card"
-              key={option.title}
-              onClick={() =>
-                alert(`${option.title} is a workspace entry point. Its functionality will be implemented in the relevant development step.`)
-              }
-            >
-              <div className="ws-option-icon">
-                <Icon size={23} />
-              </div>
-              <div className="ws-option-copy">
-                <h3>{option.title}</h3>
-                <p>{option.description}</p>
-              </div>
-              <ArrowUpRight size={19} className="ws-option-arrow" />
-            </button>
-          );
-        })}
+        <div className="ws-option-card" style={{ cursor: "default" }}>
+          <div className="ws-option-copy">
+            <h3>Signed-in Account</h3>
+            <p>
+              <strong>{currentUser?.full_name || "Developer"}</strong>
+              <br />
+              {currentUser?.email || "No email loaded"}
+            </p>
+          </div>
+        </div>
+        <div className="ws-option-card" style={{ cursor: "default" }}>
+          <div className="ws-option-copy">
+            <h3>Backend Connectivity</h3>
+            <p>{backendStatus}</p>
+          </div>
+        </div>
       </div>
 
-      <button
-        className="ws-back-button"
-        onClick={() => changePage("Dashboard")}
-      >
-        <ArrowRight size={17} className="ws-back-arrow" />
-        Back to Dashboard
+      <button type="button" className="ws-primary-button" onClick={onExit}>
+        <LogOut size={17} />
+        Sign Out
       </button>
     </section>
   );

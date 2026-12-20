@@ -1,5 +1,4 @@
-
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -8,459 +7,456 @@ import {
   Code2,
   Database,
   FileCode2,
+  GitBranch,
   Globe,
   Layers3,
-  Play,
   RefreshCw,
-  Server,
   ShieldCheck,
   Sparkles,
-  Workflow,
+  Upload,
 } from "lucide-react";
+import {
+  analyzeApplicationMetadata,
+  analyzeGitHubRepo,
+  analyzeWebsiteUrl,
+  getApplications,
+  uploadProjectForAnalysis,
+} from "./services/api";
 import "./ApplicationAnalysis.css";
-
-const STORAGE_KEY = "appscale_applications";
-
-const analysisOptions = [
-  { id: "structure", label: "Application Structure", icon: Layers3 },
-  { id: "technologies", label: "Technology Stack", icon: Code2 },
-  { id: "modules", label: "Modules & Components", icon: Workflow },
-  { id: "apis", label: "API Endpoints", icon: Globe },
-  { id: "database", label: "Database References", icon: Database },
-  { id: "security", label: "Basic Security Indicators", icon: ShieldCheck },
-];
-
-const demoResults = {
-  technologies: [
-    { name: "React", category: "Frontend", confidence: "Detected in demo" },
-    { name: "JavaScript", category: "Language", confidence: "Detected in demo" },
-    { name: "Python", category: "Backend", confidence: "Detected in demo" },
-    { name: "MySQL", category: "Database", confidence: "Detected in demo" },
-  ],
-  modules: [
-    "Authentication",
-    "Dashboard",
-    "User Management",
-    "Application Services",
-    "Reports",
-  ],
-  apis: [
-    { method: "GET", path: "/api/users", purpose: "Retrieve users" },
-    { method: "POST", path: "/api/auth/login", purpose: "User login" },
-    { method: "GET", path: "/api/dashboard", purpose: "Dashboard data" },
-  ],
-  features: [
-    "User authentication",
-    "Dashboard interface",
-    "Data management",
-    "Report generation",
-    "Database connectivity",
-  ],
-};
 
 function ApplicationAnalysis({ onNavigate }) {
   const [applications, setApplications] = useState([]);
+  const [loadingApps, setLoadingApps] = useState(true);
   const [selectedId, setSelectedId] = useState("");
-  const [selectedOptions, setSelectedOptions] = useState(
-    analysisOptions.map((option) => option.id)
-  );
+  const [sourceMode, setSourceMode] = useState("zip");
+  const [zipFile, setZipFile] = useState(null);
+  const [githubUrl, setGithubUrl] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
+
   const [status, setStatus] = useState("idle");
-  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      setApplications(saved);
-      if (saved.length > 0) setSelectedId(saved[0].id);
-    } catch {
-      setApplications([]);
-    }
+    let active = true;
+    getApplications()
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : res.applications || [];
+        setApplications(rows);
+        if (rows.length > 0) {
+          setSelectedId(String(rows[0].id));
+          if (rows[0].source_type === "GitHub Repository" && rows[0].source_value) {
+            setGithubUrl(rows[0].source_value);
+          } else if (rows[0].source_type === "Website URL" && rows[0].source_value) {
+            setWebsiteUrl(rows[0].source_value);
+          }
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load registered applications.");
+      })
+      .finally(() => {
+        if (active) setLoadingApps(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    if (status !== "running") return;
+  const selectedApp = applications.find((a) => String(a.id) === String(selectedId));
 
-    const timer = window.setInterval(() => {
-      setProgress((current) => {
-        const next = Math.min(current + 10, 100);
+  const handleAppChange = (nextId) => {
+    setSelectedId(nextId);
+    const app = applications.find((a) => String(a.id) === String(nextId));
+    if (app) {
+      if (app.source_type === "GitHub Repository") {
+        setGithubUrl(app.source_value || "");
+      } else if (app.source_type === "Website URL") {
+        setWebsiteUrl(app.source_value || "");
+      }
+    }
+    setResult(null);
+    setError("");
+  };
 
-        if (next === 100) {
-          window.clearInterval(timer);
-          setStatus("completed");
-          setResult({
-            applicationId: selectedId,
-            completedAt: new Date().toISOString(),
-            options: [...selectedOptions],
-            data: demoResults,
-          });
+  const runAnalysis = async (event) => {
+    event.preventDefault();
+    setError("");
+    setResult(null);
+    setSavedNotice(false);
+
+    const appId = selectedApp ? selectedApp.id : null;
+
+    try {
+      setStatus("running");
+      let response;
+      if (sourceMode === "zip") {
+        if (!zipFile) {
+          throw new Error("Please select a .zip source archive to analyze.");
         }
+        response = await uploadProjectForAnalysis(zipFile, appId);
+      } else if (sourceMode === "github") {
+        if (!githubUrl.trim()) {
+          throw new Error("Please enter a public GitHub repository URL.");
+        }
+        response = await analyzeGitHubRepo(githubUrl.trim(), appId);
+      } else if (sourceMode === "website") {
+        if (!websiteUrl.trim()) {
+          throw new Error("Please enter an authorized website URL.");
+        }
+        response = await analyzeWebsiteUrl(websiteUrl.trim(), appId);
+      } else {
+        if (!selectedApp) {
+          throw new Error("Select a registered application to analyze its metadata.");
+        }
+        response = await analyzeApplicationMetadata({
+          application_id: selectedApp.id,
+          app_name: selectedApp.app_name,
+          app_type: selectedApp.app_type,
+          description: selectedApp.description || "",
+          technologies: selectedApp.technologies || "",
+        });
+      }
 
-        return next;
-      });
-    }, 350);
-
-    return () => window.clearInterval(timer);
-  }, [status, selectedId, selectedOptions]);
-
-  const selectedApplication = applications.find(
-    (app) => app.id === selectedId
-  );
-
-  const toggleOption = (id) => {
-    setSelectedOptions((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
-    );
+      setResult(response.analysis);
+      setSavedNotice(Boolean(response.saved));
+      setStatus("completed");
+    } catch (err) {
+      setError(err.message || "Analysis failed.");
+      setStatus("idle");
+    }
   };
 
-  const startAnalysis = () => {
-    if (!selectedApplication || selectedOptions.length === 0) return;
-
-    setResult(null);
-    setProgress(0);
-    setStatus("running");
-  };
-
-  const resetAnalysis = () => {
+  const reset = () => {
     setStatus("idle");
-    setProgress(0);
     setResult(null);
+    setError("");
+    setSavedNotice(false);
   };
-
-  const visibleTechnologies = result
-    ? demoResults.technologies.filter((item) =>
-        result.options.includes("technologies")
-      )
-    : [];
-
-  const visibleModules = result && result.options.includes("modules");
-  const visibleApis = result && result.options.includes("apis");
-  const visibleFeatures = result && result.options.includes("structure");
 
   return (
     <section className="aa-page">
       <div className="aa-heading">
         <div>
-          <div className="aa-eyebrow">
-            APPLICATION INTELLIGENCE
-          </div>
+          <div className="aa-eyebrow">APPLICATION INTELLIGENCE</div>
           <h1>Application Analysis</h1>
           <p>
-            Inspect application structure, technologies and functional
-            components.
+            Safely inspect ZIP source archives, authorized GitHub repositories,
+            website URLs, or registered application metadata. Uploaded code is never executed.
           </p>
         </div>
-
         {status === "completed" && (
-          <button className="aa-secondary-button" onClick={resetAnalysis}>
+          <button type="button" className="aa-secondary-button" onClick={reset}>
             <RefreshCw size={17} />
             New Analysis
           </button>
         )}
       </div>
 
-      {applications.length === 0 ? (
-        <div className="aa-empty">
-          <div className="aa-empty-icon">
-            <FileCode2 size={32} />
-          </div>
-          <h2>No applications available</h2>
-          <p>
-            Register an application in My Applications before starting an
-            analysis.
-          </p>
-          <button
-            className="aa-primary-button"
-            onClick={() => onNavigate?.("My Applications")}
-          >
-            Go to My Applications <ArrowRight size={17} />
-          </button>
+      {error && (
+        <div className="aa-result-warning" role="alert" style={{ marginBottom: 18 }}>
+          <AlertCircle size={18} />
+          {error}
         </div>
-      ) : (
-        <>
-          <div className="aa-layout">
-            <div className="aa-main-column">
-              <div className="aa-panel">
-                <div className="aa-panel-heading">
-                  <div className="aa-step-number">01</div>
-                  <div>
-                    <h2>Select Application</h2>
-                    <p>Choose an application from your workspace.</p>
-                  </div>
-                </div>
+      )}
 
-                <label className="aa-label" htmlFor="aa-application">
-                  Registered Application
-                </label>
-
-                <select
-                  id="aa-application"
-                  className="aa-select"
-                  value={selectedId}
-                  disabled={status === "running"}
-                  onChange={(event) => {
-                    setSelectedId(event.target.value);
-                    resetAnalysis();
-                  }}
-                >
-                  {applications.map((app) => (
-                    <option key={app.id} value={app.id}>
-                      {app.name} — {app.type}
-                    </option>
-                  ))}
-                </select>
-
-                {selectedApplication && (
-                  <div className="aa-selected-app">
-                    <div className="aa-app-icon">
-                      <FileCode2 size={23} />
-                    </div>
-                    <div className="aa-app-details">
-                      <strong>{selectedApplication.name}</strong>
-                      <span>{selectedApplication.type}</span>
-                      <p>
-                        {selectedApplication.description ||
-                          "No application description provided."}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {selectedApplication && (
-                  <div className="aa-source-details">
-                    <div>
-                      <span>Source type</span>
-                      <strong>{selectedApplication.sourceType}</strong>
-                    </div>
-                    <div>
-                      <span>Source reference</span>
-                      <strong>
-                        {selectedApplication.sourceValue || "Not provided"}
-                      </strong>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="aa-panel">
-                <div className="aa-panel-heading">
-                  <div className="aa-step-number">02</div>
-                  <div>
-                    <h2>Analysis Configuration</h2>
-                    <p>Select the areas you want to inspect.</p>
-                  </div>
-                </div>
-
-                <div className="aa-option-list">
-                  {analysisOptions.map((option) => {
-                    const Icon = option.icon;
-                    const checked = selectedOptions.includes(option.id);
-
-                    return (
-                      <label
-                        className={`aa-option ${checked ? "selected" : ""}`}
-                        key={option.id}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={status === "running"}
-                          onChange={() => toggleOption(option.id)}
-                        />
-                        <span className="aa-option-icon">
-                          <Icon size={19} />
-                        </span>
-                        <span className="aa-option-label">
-                          {option.label}
-                        </span>
-                        <span className="aa-check-indicator">
-                          {checked && <CheckCircle2 size={18} />}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-
-                <button
-                  className="aa-primary-button aa-start-button"
-                  onClick={startAnalysis}
-                  disabled={
-                    status === "running" ||
-                    selectedOptions.length === 0 ||
-                    !selectedApplication
-                  }
-                >
-                  <Play size={17} />
-                  Start Analysis
-                </button>
-
-                {selectedOptions.length === 0 && (
-                  <p className="aa-validation">
-                    Select at least one analysis category.
-                  </p>
-                )}
+      <div className="aa-layout">
+        <form className="aa-main-column" onSubmit={runAnalysis}>
+          <div className="aa-panel">
+            <div className="aa-panel-heading">
+              <div className="aa-step-number">01</div>
+              <div>
+                <h2>Link Application (Optional)</h2>
+                <p>Associate analysis results with a registered application.</p>
               </div>
             </div>
 
-            <aside className="aa-side-column">
-              <div className="aa-info-card">
-                <div className="aa-info-icon">
-                  <Sparkles size={22} />
-                </div>
-                <h3>Analysis Overview</h3>
-                <p>
-                  AppScale will organize application insights into
-                  understandable sections.
-                </p>
-
-                <div className="aa-info-stat">
-                  <span>Available applications</span>
-                  <strong>{applications.length}</strong>
-                </div>
-                <div className="aa-info-stat">
-                  <span>Selected categories</span>
-                  <strong>{selectedOptions.length}</strong>
-                </div>
-              </div>
-
-              <div className="aa-notice">
-                <AlertCircle size={19} />
+            {loadingApps ? (
+              <p>Loading applications...</p>
+            ) : applications.length === 0 ? (
+              <div className="aa-source-details">
                 <div>
-                  <strong>Frontend demo mode</strong>
-                  <p>
-                    The current analysis uses sample results. Real source-code
-                    inspection will be added when the backend is connected.
-                  </p>
+                  <span>No applications registered yet. You can still analyze a ZIP, GitHub URL, or website.</span>
+                  <button
+                    type="button"
+                    className="aa-secondary-button"
+                    style={{ marginTop: 10 }}
+                    onClick={() => onNavigate?.("My Applications")}
+                  >
+                    Go to My Applications <ArrowRight size={15} />
+                  </button>
                 </div>
               </div>
-            </aside>
+            ) : (
+              <select
+                id="aa-application"
+                className="aa-select"
+                value={selectedId}
+                onChange={(e) => handleAppChange(e.target.value)}
+                disabled={status === "running"}
+              >
+                <option value="">Standalone Analysis</option>
+                {applications.map((app) => (
+                  <option key={app.id} value={String(app.id)}>
+                    {app.app_name} — {app.app_type}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
-          {status === "running" && (
-            <div className="aa-panel aa-progress-panel">
-              <div className="aa-progress-heading">
-                <div>
-                  <span className="aa-eyebrow">ANALYSIS IN PROGRESS</span>
-                  <h2>Inspecting your application...</h2>
-                </div>
-                <strong>{progress}%</strong>
+          <div className="aa-panel">
+            <div className="aa-panel-heading">
+              <div className="aa-step-number">02</div>
+              <div>
+                <h2>Inspection Source</h2>
+                <p>Choose how AppScale should inspect your application.</p>
               </div>
+            </div>
 
-              <div className="aa-progress-track">
-                <div
-                  className="aa-progress-value"
-                  style={{ width: `${progress}%` }}
+            <div className="aa-option-list">
+              {[
+                { id: "zip", label: "Upload ZIP Project", icon: Upload },
+                { id: "github", label: "Public GitHub Repository", icon: GitBranch },
+                { id: "website", label: "Authorized Website URL", icon: Globe },
+                { id: "metadata", label: "Registered App Metadata", icon: FileCode2 },
+              ].map((opt) => {
+                const Icon = opt.icon;
+                const active = sourceMode === opt.id;
+                return (
+                  <label className={`aa-option ${active ? "selected" : ""}`} key={opt.id}>
+                    <input
+                      type="radio"
+                      name="sourceMode"
+                      checked={active}
+                      onChange={() => setSourceMode(opt.id)}
+                      disabled={status === "running"}
+                    />
+                    <span className="aa-option-icon">
+                      <Icon size={19} />
+                    </span>
+                    <span className="aa-option-label">{opt.label}</span>
+                    <span className="aa-check-indicator">
+                      {active && <CheckCircle2 size={18} />}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            {sourceMode === "zip" && (
+              <div style={{ marginTop: 16 }}>
+                <label className="aa-label" htmlFor="aa-zip-input">
+                  Select ZIP Archive (max 50 MB)
+                </label>
+                <input
+                  id="aa-zip-input"
+                  className="aa-select"
+                  type="file"
+                  accept=".zip,application/zip"
+                  onChange={(e) => setZipFile(e.target.files?.[0] || null)}
+                  disabled={status === "running"}
+                />
+                {zipFile && (
+                  <small style={{ display: "block", marginTop: 6, color: "#475569" }}>
+                    Selected: {zipFile.name} ({(zipFile.size / 1024).toFixed(1)} KB)
+                  </small>
+                )}
+              </div>
+            )}
+
+            {sourceMode === "github" && (
+              <div style={{ marginTop: 16 }}>
+                <label className="aa-label" htmlFor="aa-github-input">
+                  GitHub Repository URL
+                </label>
+                <input
+                  id="aa-github-input"
+                  className="aa-select"
+                  type="url"
+                  placeholder="https://github.com/owner/repository"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  disabled={status === "running"}
                 />
               </div>
+            )}
 
+            {sourceMode === "website" && (
+              <div style={{ marginTop: 16 }}>
+                <label className="aa-label" htmlFor="aa-website-input">
+                  Website URL (public, authorized only)
+                </label>
+                <input
+                  id="aa-website-input"
+                  className="aa-select"
+                  type="url"
+                  placeholder="https://example.com"
+                  value={websiteUrl}
+                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  disabled={status === "running"}
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="aa-primary-button aa-start-button"
+              disabled={status === "running"}
+            >
+              <Sparkles size={17} />
+              {status === "running" ? "Analyzing..." : "Run Static Analysis"}
+            </button>
+          </div>
+        </form>
+
+        <aside className="aa-side-column">
+          <div className="aa-info-card">
+            <div className="aa-info-icon">
+              <ShieldCheck size={22} />
+            </div>
+            <h3>Safe Static Inspection</h3>
+            <p>
+              AppScale uses Python AST parsing, manifest inspection, and header
+              checks. Uploaded source code is never executed, and ZIP archives are
+              protected against path traversal and ZIP bombs.
+            </p>
+            <div className="aa-info-stat">
+              <span>Registered apps</span>
+              <strong>{applications.length}</strong>
+            </div>
+            <div className="aa-info-stat">
+              <span>Code execution</span>
+              <strong>Disabled</strong>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {status === "completed" && result && (
+        <div className="aa-results">
+          <div className="aa-results-heading">
+            <div>
+              <span className="aa-eyebrow">{result.analysis_type || "ANALYSIS COMPLETE"}</span>
+              <h2>{result.project_name || result.name || "Analysis Results"}</h2>
               <p>
-                Preparing demonstration analysis results. Please wait...
+                {savedNotice
+                  ? "Result saved to your analysis history."
+                  : "Live inspection completed."}
               </p>
             </div>
-          )}
+            <span className="aa-complete-status">
+              <CheckCircle2 size={16} /> Completed
+            </span>
+          </div>
 
-          {status === "completed" && result && (
-            <div className="aa-results">
-              <div className="aa-results-heading">
-                <div>
-                  <span className="aa-eyebrow">ANALYSIS SUMMARY</span>
-                  <h2>Analysis Results</h2>
-                  <p>
-                    Results for {selectedApplication?.name}
-                  </p>
-                </div>
-                <span className="aa-complete-status">
-                  <CheckCircle2 size={16} /> Demo completed
-                </span>
+          <div className="aa-result-stats">
+            <div className="aa-result-stat">
+              <Code2 size={21} />
+              <span>Technologies</span>
+              <strong>{(result.technologies || []).length}</strong>
+            </div>
+            <div className="aa-result-stat">
+              <Layers3 size={21} />
+              <span>Source Files</span>
+              <strong>{result.total_source_files ?? 0}</strong>
+            </div>
+            <div className="aa-result-stat">
+              <Globe size={21} />
+              <span>API References</span>
+              <strong>{(result.api_references || []).length}</strong>
+            </div>
+            <div className="aa-result-stat">
+              <Activity size={21} />
+              <span>Detected Features</span>
+              <strong>{(result.features || []).length}</strong>
+            </div>
+          </div>
+
+          {(result.technologies || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><Code2 size={19} /> Detected Technologies</h3>
+              <div className="aa-chip-list">
+                {result.technologies.map((tech) => (
+                  <span key={tech}>{tech}</span>
+                ))}
               </div>
-
-              <div className="aa-result-warning">
-                <AlertCircle size={18} />
-                These are illustrative sample results, not findings extracted
-                from your actual application.
-              </div>
-
-              <div className="aa-result-stats">
-                <div className="aa-result-stat">
-                  <Code2 size={21} />
-                  <span>Technologies</span>
-                  <strong>{visibleTechnologies.length}</strong>
-                </div>
-                <div className="aa-result-stat">
-                  <Layers3 size={21} />
-                  <span>Modules</span>
-                  <strong>{visibleModules ? demoResults.modules.length : 0}</strong>
-                </div>
-                <div className="aa-result-stat">
-                  <Globe size={21} />
-                  <span>API examples</span>
-                  <strong>{visibleApis ? demoResults.apis.length : 0}</strong>
-                </div>
-                <div className="aa-result-stat">
-                  <Activity size={21} />
-                  <span>Feature examples</span>
-                  <strong>{visibleFeatures ? demoResults.features.length : 0}</strong>
-                </div>
-              </div>
-
-              {visibleTechnologies.length > 0 && (
-                <div className="aa-panel">
-                  <h3><Code2 size={19} /> Technology Stack</h3>
-                  <div className="aa-technology-grid">
-                    {visibleTechnologies.map((item) => (
-                      <div className="aa-technology-item" key={item.name}>
-                        <strong>{item.name}</strong>
-                        <span>{item.category}</span>
-                        <small>{item.confidence}</small>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {visibleModules && (
-                <div className="aa-panel">
-                  <h3><Layers3 size={19} /> Module Examples</h3>
-                  <div className="aa-chip-list">
-                    {demoResults.modules.map((item) => (
-                      <span key={item}>{item}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {visibleApis && (
-                <div className="aa-panel">
-                  <h3><Globe size={19} /> API Endpoint Examples</h3>
-                  <div className="aa-api-list">
-                    {demoResults.apis.map((api) => (
-                      <div className="aa-api-row" key={api.path}>
-                        <strong className={`aa-method ${api.method.toLowerCase()}`}>
-                          {api.method}
-                        </strong>
-                        <code>{api.path}</code>
-                        <span>{api.purpose}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {visibleFeatures && (
-                <div className="aa-panel">
-                  <h3><Server size={19} /> Feature Examples</h3>
-                  <div className="aa-chip-list">
-                    {demoResults.features.map((item) => (
-                      <span key={item}>{item}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
-        </>
+
+          {(result.languages || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><FileCode2 size={19} /> Languages Breakdown</h3>
+              <div className="aa-chip-list">
+                {result.languages.map((lang) => (
+                  <span key={lang.language}>
+                    {lang.language}
+                    {lang.files !== undefined ? ` (${lang.files} files)` : ""}
+                    {lang.share_percent !== undefined ? ` (${lang.share_percent}%)` : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(result.database_references || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><Database size={19} /> Database References</h3>
+              <div className="aa-chip-list">
+                {result.database_references.map((db) => (
+                  <span key={db}>{db}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(result.features || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><Sparkles size={19} /> Extracted Capabilities</h3>
+              <div className="aa-technology-grid">
+                {result.features.map((feat) => (
+                  <div className="aa-technology-item" key={feat.name}>
+                    <strong>{feat.name}</strong>
+                    <span>{feat.category}</span>
+                    <small>Confidence: {feat.confidence}%</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(result.api_references || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><Globe size={19} /> API References</h3>
+              <div className="aa-api-list">
+                {result.api_references.slice(0, 25).map((ref, idx) => (
+                  <div className="aa-api-row" key={`${idx}-${ref}`}>
+                    <code>{ref}</code>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(result.security_indicators || []).length > 0 && (
+            <div className="aa-panel">
+              <h3><ShieldCheck size={19} /> Security Indicators</h3>
+              <div className="aa-api-list">
+                {result.security_indicators.map((item, idx) => (
+                  <div className="aa-api-row" key={`${idx}-${item.indicator}`}>
+                    <strong className={`aa-method ${item.severity === "warning" ? "delete" : "get"}`}>
+                      {item.severity}
+                    </strong>
+                    <span>{item.indicator}</span>
+                    <small style={{ color: "#64748b" }}>{item.file}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

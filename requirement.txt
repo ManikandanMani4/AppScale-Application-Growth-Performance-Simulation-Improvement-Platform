@@ -1,1 +1,3 @@
-cd /d D:\git\AppScale-Application-Growth-Performance-Simulation-Improvement-Platform\frontend_app
+# Use backend/requirements.txt for backend Python dependencies.
+# This file is retained as a pointer to avoid breaking external references.
+-r backend/requirements.txt
