@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Zap,
+  Plus,
+  MoreHorizontal,
 } from "lucide-react";
 
 import {
@@ -26,6 +28,7 @@ import {
 } from "recharts";
 
 import MetricCard from "../components/cards/MetricCard";
+import "./Dashboard.css";
 
 const performanceData = [
   { day: "Mon", performance: 72, traffic: 42 },
@@ -68,13 +71,31 @@ const activities = [
   },
 ];
 
+const CustomTooltip = ({ active, payload, label }) => {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="dashboard-tooltip">
+      <strong>{label}</strong>
+      {payload.map((item) => (
+        <div key={item.dataKey}>
+          <span>{item.name || item.dataKey}</span>
+          <b>{item.value}</b>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export default function Dashboard() {
   return (
     <div className="dashboard-page">
+
+      {/* PAGE HEADER */}
       <section className="welcome-section">
         <div>
           <div className="eyebrow">
-            <Sparkles size={14} />
+            <Sparkles size={15} />
             APPLICATION INTELLIGENCE
           </div>
 
@@ -87,11 +108,12 @@ export default function Dashboard() {
         </div>
 
         <button className="primary-button">
-          <Layers size={17} />
+          <Plus size={17} />
           Add Application
         </button>
       </section>
 
+      {/* METRICS */}
       <section className="metrics-grid">
         <MetricCard
           title="Total Applications"
@@ -130,8 +152,12 @@ export default function Dashboard() {
         />
       </section>
 
+      {/* ANALYTICS */}
       <section className="charts-grid">
+
+        {/* PERFORMANCE ANALYTICS */}
         <div className="panel performance-panel">
+
           <div className="panel-header">
             <div>
               <h3>Performance Analytics</h3>
@@ -146,26 +172,66 @@ export default function Dashboard() {
           </div>
 
           <div className="chart-legend">
-            <span><i className="legend-dot blue-dot" /> Performance</span>
-            <span><i className="legend-dot purple-dot" /> Traffic</span>
+            <span>
+              <i className="legend-dot blue-dot" />
+              Performance
+            </span>
+
+            <span>
+              <i className="legend-dot purple-dot" />
+              Traffic
+            </span>
           </div>
 
           <div className="chart-container">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={performanceData}>
+
                 <defs>
-                  <linearGradient id="performanceFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#5588ff" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#5588ff" stopOpacity={0} />
+                  <linearGradient
+                    id="performanceFill"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="#3b82f6"
+                      stopOpacity={0.3}
+                    />
+                    <stop
+                      offset="95%"
+                      stopColor="#3b82f6"
+                      stopOpacity={0}
+                    />
                   </linearGradient>
 
-                  <linearGradient id="trafficFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#a78bfa" stopOpacity={0} />
+                  <linearGradient
+                    id="trafficFill"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="#a78bfa"
+                      stopOpacity={0.2}
+                    />
+                    <stop
+                      offset="95%"
+                      stopColor="#a78bfa"
+                      stopOpacity={0}
+                    />
                   </linearGradient>
                 </defs>
 
-                <CartesianGrid stroke="#273449" strokeDasharray="3 3" vertical={false} />
+                <CartesianGrid
+                  stroke="#263449"
+                  strokeDasharray="3 3"
+                  vertical={false}
+                />
 
                 <XAxis
                   dataKey="day"
@@ -180,19 +246,13 @@ export default function Dashboard() {
                   axisLine={false}
                 />
 
-                <Tooltip
-                  contentStyle={{
-                    background: "#172338",
-                    border: "1px solid #34445e",
-                    borderRadius: "10px",
-                    color: "#ffffff",
-                  }}
-                />
+                <Tooltip content={<CustomTooltip />} />
 
                 <Area
                   type="monotone"
                   dataKey="performance"
-                  stroke="#5588ff"
+                  name="Performance"
+                  stroke="#3b82f6"
                   strokeWidth={3}
                   fill="url(#performanceFill)"
                 />
@@ -200,22 +260,29 @@ export default function Dashboard() {
                 <Area
                   type="monotone"
                   dataKey="traffic"
+                  name="Traffic"
                   stroke="#a78bfa"
                   strokeWidth={2}
                   fill="url(#trafficFill)"
                 />
+
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
+        {/* SIMULATION OVERVIEW */}
         <div className="panel simulation-panel">
+
           <div className="panel-header">
             <div>
               <h3>Simulation Overview</h3>
               <p>Simulation performance scores</p>
             </div>
-            <button className="more-button">•••</button>
+
+            <button className="more-button" aria-label="More options">
+              <MoreHorizontal size={18} />
+            </button>
           </div>
 
           <div className="simulation-chart">
@@ -225,7 +292,12 @@ export default function Dashboard() {
                 layout="vertical"
                 margin={{ left: 5, right: 15 }}
               >
-                <XAxis type="number" hide domain={[0, 100]} />
+                <XAxis
+                  type="number"
+                  hide
+                  domain={[0, 100]}
+                />
+
                 <YAxis
                   type="category"
                   dataKey="name"
@@ -234,17 +306,13 @@ export default function Dashboard() {
                   tickLine={false}
                   axisLine={false}
                 />
-                <Tooltip
-                  contentStyle={{
-                    background: "#172338",
-                    border: "1px solid #34445e",
-                    borderRadius: "10px",
-                    color: "#ffffff",
-                  }}
-                />
+
+                <Tooltip content={<CustomTooltip />} />
+
                 <Bar
                   dataKey="value"
-                  fill="#5588ff"
+                  name="Score"
+                  fill="#3b82f6"
                   radius={[0, 6, 6, 0]}
                   barSize={13}
                 />
@@ -259,15 +327,21 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {/* ACTIVITY AND AI INSIGHTS */}
       <section className="bottom-grid">
+
+        {/* RECENT ACTIVITY */}
         <div className="panel activity-panel">
+
           <div className="panel-header">
             <div>
               <h3>Recent Activity</h3>
               <p>Latest platform events</p>
             </div>
+
             <button className="text-button">
-              View all <ArrowRight size={15} />
+              View all
+              <ArrowRight size={15} />
             </button>
           </div>
 
@@ -277,6 +351,7 @@ export default function Dashboard() {
 
               return (
                 <div className="activity-item" key={index}>
+
                   <div className={`activity-icon ${activity.status}`}>
                     <Icon size={18} />
                   </div>
@@ -290,17 +365,21 @@ export default function Dashboard() {
                     <Clock3 size={13} />
                     {activity.time}
                   </div>
+
                 </div>
               );
             })}
           </div>
         </div>
 
+        {/* AI INSIGHTS */}
         <div className="panel ai-insight-panel">
+
           <div className="ai-heading">
             <div className="ai-icon">
               <Sparkles size={20} />
             </div>
+
             <span>APPSCALE AI INSIGHTS</span>
           </div>
 
@@ -320,8 +399,16 @@ export default function Dashboard() {
             Explore Recommendations
             <ArrowUpRight size={16} />
           </button>
+
         </div>
       </section>
+
+      {/* FOOTER */}
+      <footer className="dashboard-footer">
+        <span>APPSCALE APPLICATION INTELLIGENCE</span>
+        <span>Dashboard • Overview</span>
+      </footer>
+
     </div>
   );
 }

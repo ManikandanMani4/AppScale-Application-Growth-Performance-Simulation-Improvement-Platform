@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "./Settings.css";
 import {
   Activity,
   AppWindow,
@@ -485,40 +486,438 @@ function Dashboard({ changePage, displayName }) {
   );
 }
 
-function SettingsView({ currentUser, backendStatus, onExit }) {
-  return (
-    <section className="ws-inner-page">
-      <div className="ws-eyebrow">WORKSPACE PREFERENCES</div>
-      <div className="ws-inner-heading">
-        <div>
-          <h1>Settings</h1>
-          <p>Account details and platform connectivity status.</p>
-        </div>
-      </div>
 
-      <div className="ws-option-grid">
-        <div className="ws-option-card" style={{ cursor: "default" }}>
-          <div className="ws-option-copy">
-            <h3>Signed-in Account</h3>
-            <p>
-              <strong>{currentUser?.full_name || "Developer"}</strong>
-              <br />
-              {currentUser?.email || "No email loaded"}
+function SettingsView({ currentUser, backendStatus, onExit }) {
+  const [activeTab, setActiveTab] = useState("Profile");
+  const [theme, setTheme] = useState(
+    localStorage.getItem("appscale_theme") || "Light"
+  );
+  const [language, setLanguage] = useState(
+    localStorage.getItem("appscale_language") || "English"
+  );
+  const [dateFormat, setDateFormat] = useState(
+    localStorage.getItem("appscale_date_format") || "DD/MM/YYYY"
+  );
+
+  const [notifications, setNotifications] = useState(() => {
+    const saved = localStorage.getItem("appscale_notifications");
+    return saved
+      ? JSON.parse(saved)
+      : {
+          analysis: true,
+          simulation: true,
+          performance: true,
+          email: false,
+        };
+  });
+
+  const [message, setMessage] = useState("");
+
+  const tabs = [
+    { name: "Profile", icon: "👤" },
+    { name: "Security", icon: "🔒" },
+    { name: "Preferences", icon: "⚙️" },
+    { name: "Integrations", icon: "🔗" },
+    { name: "Notifications", icon: "🔔" },
+    { name: "Data & Storage", icon: "💾" },
+    { name: "System", icon: "🖥️" },
+    { name: "Help & Support", icon: "❓" },
+  ];
+
+  const savePreference = (key, value, setter) => {
+    setter(value);
+    localStorage.setItem(key, value);
+    setMessage("Preference saved successfully.");
+    window.setTimeout(() => setMessage(""), 2500);
+  };
+
+  const updateNotification = (key, value) => {
+    const updated = { ...notifications, [key]: value };
+    setNotifications(updated);
+    localStorage.setItem(
+      "appscale_notifications",
+      JSON.stringify(updated)
+    );
+  };
+
+  const displayName = currentUser?.full_name || "Developer";
+  const email = currentUser?.email || "Email unavailable";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "A";
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case "Profile":
+        return (
+          <>
+            <div className="st-profile-card">
+              <div className="st-avatar">{initial}</div>
+              <div>
+                <h3>{displayName}</h3>
+                <p>{email}</p>
+                <span className="st-status">Active account</span>
+              </div>
+            </div>
+
+            <div className="st-card">
+              <h3>Account Information</h3>
+              <p className="st-description">
+                Information associated with your AppScale account.
+              </p>
+
+              <div className="st-field-grid">
+                <div className="st-field">
+                  <label>Full Name</label>
+                  <input value={displayName} readOnly />
+                </div>
+                <div className="st-field">
+                  <label>Email Address</label>
+                  <input value={email} readOnly />
+                </div>
+                <div className="st-field">
+                  <label>Account Status</label>
+                  <input value="Active" readOnly />
+                </div>
+                <div className="st-field">
+                  <label>Platform</label>
+                  <input value="AppScale" readOnly />
+                </div>
+              </div>
+              <p className="st-note">
+                Profile editing will be connected to the account API.
+              </p>
+            </div>
+          </>
+        );
+
+      case "Security":
+        return (
+          <div className="st-card">
+            <h3>Security & Privacy</h3>
+            <p className="st-description">
+              Manage account protection and access security.
+            </p>
+
+            <div className="st-setting-row">
+              <div>
+                <strong>Password Management</strong>
+                <p>Change your account password securely.</p>
+              </div>
+              <span className="st-coming">API required</span>
+            </div>
+
+            <div className="st-setting-row">
+              <div>
+                <strong>Active Sessions</strong>
+                <p>Review devices currently signed in to your account.</p>
+              </div>
+              <span className="st-coming">Coming soon</span>
+            </div>
+
+            <div className="st-setting-row">
+              <div>
+                <strong>Login History</strong>
+                <p>Review recent account access activity.</p>
+              </div>
+              <span className="st-coming">Coming soon</span>
+            </div>
+
+            <div className="st-setting-row">
+              <div>
+                <strong>Session Timeout</strong>
+                <p>Configure automatic logout after inactivity.</p>
+              </div>
+              <span className="st-coming">Coming soon</span>
+            </div>
+          </div>
+        );
+
+      case "Preferences":
+        return (
+          <div className="st-card">
+            <h3>General Preferences</h3>
+            <p className="st-description">
+              Customize how AppScale looks and behaves.
+            </p>
+
+            <div className="st-form-row">
+              <div>
+                <strong>Appearance</strong>
+                <p>Select your workspace theme.</p>
+              </div>
+              <select
+                value={theme}
+                onChange={(e) =>
+                  savePreference(
+                    "appscale_theme",
+                    e.target.value,
+                    setTheme
+                  )
+                }
+              >
+                <option>Light</option>
+                <option>Dark</option>
+                <option>System</option>
+              </select>
+            </div>
+
+            <div className="st-form-row">
+              <div>
+                <strong>Language</strong>
+                <p>Choose your preferred language.</p>
+              </div>
+              <select
+                value={language}
+                onChange={(e) =>
+                  savePreference(
+                    "appscale_language",
+                    e.target.value,
+                    setLanguage
+                  )
+                }
+              >
+                <option>English</option>
+                <option>Tamil</option>
+                <option>Hindi</option>
+              </select>
+            </div>
+
+            <div className="st-form-row">
+              <div>
+                <strong>Date Format</strong>
+                <p>Choose how dates are displayed.</p>
+              </div>
+              <select
+                value={dateFormat}
+                onChange={(e) =>
+                  savePreference(
+                    "appscale_date_format",
+                    e.target.value,
+                    setDateFormat
+                  )
+                }
+              >
+                <option>DD/MM/YYYY</option>
+                <option>MM/DD/YYYY</option>
+                <option>YYYY-MM-DD</option>
+              </select>
+            </div>
+            <p className="st-note">
+              Preferences are saved in this browser. Theme, language and
+              date-format application across the workspace is a separate step.
             </p>
           </div>
-        </div>
-        <div className="ws-option-card" style={{ cursor: "default" }}>
-          <div className="ws-option-copy">
-            <h3>Backend Connectivity</h3>
-            <p>{backendStatus}</p>
+        );
+
+      case "Integrations":
+        return (
+          <div className="st-card">
+            <h3>Connected Services</h3>
+            <p className="st-description">
+              Connect external platforms to extend AppScale functionality.
+            </p>
+
+            {[
+              ["GitHub", "Repository access and source inspection"],
+              ["Cloud Provider", "Infrastructure and resource information"],
+              ["AI Provider", "AI-powered application recommendations"],
+              ["Monitoring Provider", "Application metrics and monitoring"],
+            ].map(([name, description]) => (
+              <div className="st-setting-row" key={name}>
+                <div>
+                  <strong>{name}</strong>
+                  <p>{description}</p>
+                </div>
+                <span className="st-coming">Not connected</span>
+              </div>
+            ))}
           </div>
+        );
+
+      case "Notifications":
+        return (
+          <div className="st-card">
+            <h3>Notification Preferences</h3>
+            <p className="st-description">
+              Choose which notification preferences you want to enable.
+            </p>
+
+            {[
+              ["analysis", "Analysis Completion", "When application analysis finishes."],
+              ["simulation", "Simulation Completion", "When a simulation finishes."],
+              ["performance", "Performance Alerts", "For performance-related warnings."],
+              ["email", "Email Notifications", "Enable your email notification preference."],
+            ].map(([key, title, description]) => (
+              <div className="st-setting-row" key={key}>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{description}</p>
+                </div>
+                <label className="st-switch">
+                  <input
+                    type="checkbox"
+                    checked={notifications[key]}
+                    onChange={(e) =>
+                      updateNotification(key, e.target.checked)
+                    }
+                  />
+                  <span className="st-slider" />
+                </label>
+              </div>
+            ))}
+            <p className="st-note">
+              These controls save preferences locally. Actual email and
+              in-app notification delivery needs backend integration.
+            </p>
+          </div>
+        );
+
+      case "Data & Storage":
+        return (
+          <div className="st-card">
+            <h3>Data & Storage</h3>
+            <p className="st-description">
+              Manage your application data and stored information.
+            </p>
+
+            {[
+              ["Application Data", "Manage registered application information."],
+              ["Export Data", "Export application and analysis information."],
+              ["Backup & Restore", "Create and restore platform backups."],
+              ["Storage Usage", "Review database and file storage usage."],
+            ].map(([title, description]) => (
+              <div className="st-setting-row" key={title}>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{description}</p>
+                </div>
+                <span className="st-coming">Coming soon</span>
+              </div>
+            ))}
+          </div>
+        );
+
+      case "System":
+        return (
+          <div className="st-card">
+            <h3>System Information</h3>
+            <p className="st-description">
+              Current AppScale platform information.
+            </p>
+
+            <div className="st-system-grid">
+              <div className="st-system-item">
+                <span>Platform</span>
+                <strong>AppScale</strong>
+              </div>
+              <div className="st-system-item">
+                <span>Version</span>
+                <strong>1.0</strong>
+              </div>
+              <div className="st-system-item">
+                <span>Backend</span>
+                <strong>{backendStatus}</strong>
+              </div>
+              <div className="st-system-item">
+                <span>Database</span>
+                <strong>
+                  {backendStatus === "API & DB Connected"
+                    ? "Connected"
+                    : "Not confirmed"}
+                </strong>
+              </div>
+            </div>
+          </div>
+        );
+
+      case "Help & Support":
+        return (
+          <div className="st-card">
+            <h3>Help & Support</h3>
+            <p className="st-description">
+              Resources to help you use AppScale.
+            </p>
+
+            {[
+              ["Documentation", "Learn how to use AppScale modules."],
+              ["User Guide", "Understand application analysis and simulation."],
+              ["FAQs", "Find answers to common questions."],
+              ["Report an Issue", "Share a technical problem with the team."],
+            ].map(([title, description]) => (
+              <div className="st-setting-row" key={title}>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{description}</p>
+                </div>
+                <span className="st-coming">Coming soon</span>
+              </div>
+            ))}
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <section className="st-page">
+      <div className="st-heading">
+        <div>
+          <span className="st-eyebrow">WORKSPACE CONFIGURATION</span>
+          <h1>Settings</h1>
+          <p>Manage your account, preferences and AppScale environment.</p>
+        </div>
+        <div className="st-heading-icon">
+          <Settings size={28} />
         </div>
       </div>
 
-      <button type="button" className="ws-primary-button" onClick={onExit}>
-        <LogOut size={17} />
-        Sign Out
-      </button>
+      {message && <div className="st-message">{message}</div>}
+
+      <div className="st-layout">
+        <aside className="st-menu">
+          <h3>SETTINGS MENU</h3>
+          {tabs.map((tab) => (
+            <button
+              type="button"
+              key={tab.name}
+              className={`st-menu-item ${
+                activeTab === tab.name ? "active" : ""
+              }`}
+              onClick={() => setActiveTab(tab.name)}
+            >
+              <span>{tab.icon}</span>
+              {tab.name}
+              {activeTab === tab.name && <span className="st-menu-arrow">›</span>}
+            </button>
+          ))}
+
+          <div className="st-menu-divider" />
+          <button
+            type="button"
+            className="st-menu-item st-logout"
+            onClick={onExit}
+          >
+            <LogOut size={18} />
+            Sign Out
+          </button>
+        </aside>
+
+        <div className="st-content">
+          <div className="st-content-heading">
+            <div>
+              <span className="st-eyebrow">CONFIGURATION</span>
+              <h2>{activeTab}</h2>
+            </div>
+            <span className="st-account-label">AppScale Account</span>
+          </div>
+          {renderContent()}
+        </div>
+      </div>
+
+      <footer className="st-footer">
+        AppScale Settings <span>Version 1.0</span>
+      </footer>
     </section>
   );
 }

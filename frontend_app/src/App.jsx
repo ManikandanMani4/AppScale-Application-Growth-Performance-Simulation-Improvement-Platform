@@ -108,9 +108,9 @@ function App() {
   }, []);
 
   const handleLogout = () => {
-    logoutUser();
-    navigate("/login", { replace: true });
-  };
+  logoutUser();
+  navigate("/", { replace: true });
+};
 
   return (
     <Routes>

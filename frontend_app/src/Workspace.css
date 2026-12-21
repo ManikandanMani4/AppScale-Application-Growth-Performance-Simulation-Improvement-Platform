@@ -40,6 +40,7 @@
 .ws-sidebar {
   width: 270px;
   min-width: 270px;
+  height: 100vh;
   min-height: 100vh;
   background: #ffffff;
   border-right: 1px solid var(--ws-border);
@@ -48,8 +49,8 @@
   padding: 25px 20px 18px;
   position: sticky;
   top: 0;
-  height: 100vh;
   z-index: 30;
+  overflow: hidden;
 }
 
 .ws-brand {
@@ -57,6 +58,7 @@
   align-items: center;
   gap: 13px;
   padding: 3px 5px 20px;
+  flex-shrink: 0;
 }
 
 .ws-brand-mark {
@@ -71,6 +73,7 @@
   font-family: 'Manrope', sans-serif;
   font-size: 30px;
   font-weight: 800;
+  flex-shrink: 0;
 }
 
 .ws-brand-copy {
@@ -98,6 +101,7 @@
   width: 100%;
   background: var(--ws-border);
   margin: 12px 0 26px;
+  flex-shrink: 0;
 }
 
 .ws-menu-label {
@@ -107,16 +111,41 @@
   letter-spacing: 1.7px;
   padding: 0 12px;
   margin-bottom: 13px;
+  flex-shrink: 0;
 }
+
+/* INDEPENDENT SIDEBAR NAVIGATION SCROLL */
 
 .ws-navigation {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 5px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd8e8 transparent;
+}
+
+.ws-navigation::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ws-navigation::-webkit-scrollbar-thumb {
+  background: #cbd8e8;
+  border-radius: 10px;
+}
+
+.ws-navigation::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .ws-nav-item {
   min-height: 54px;
+  flex-shrink: 0;
   width: 100%;
   padding: 0 14px;
   border: 1px solid transparent;
@@ -159,10 +188,14 @@
   background: #4289e8;
   border-radius: 50%;
   margin-left: auto;
+  flex-shrink: 0;
 }
+
+/* SIDEBAR BOTTOM */
 
 .ws-sidebar-bottom {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 .ws-bottom-divider {
@@ -187,6 +220,7 @@
   place-items: center;
   background: #e8f1ff;
   color: var(--ws-primary);
+  flex-shrink: 0;
 }
 
 .ws-version-card strong,
@@ -399,7 +433,9 @@
   display: flex;
   align-items: center;
   padding: 48px 50px;
-  background: linear-gradient(115deg, #153451 0%, #194c76 56%, #2875b5 100%);
+  background: #ffffff;
+border: 1px solid #e5ecf5;
+box-shadow: 0 12px 35px rgba(15, 23, 42, 0.06);
   box-shadow: 0 18px 40px rgba(25, 70, 112, 0.13);
 }
 
@@ -429,89 +465,36 @@
   position: relative;
   z-index: 2;
 }
-
 .ws-hero-pill {
-  width: fit-content;
-  padding: 10px 16px;
-  border-radius: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.1);
-  color: #e3f1ff;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 1.2px;
-  margin-bottom: 28px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #2563eb;
 }
 
 .ws-hero-copy h2 {
-  max-width: 720px;
-  color: #ffffff;
-  font-family: 'Manrope', sans-serif;
-  font-size: clamp(32px, 3.4vw, 49px);
-  font-weight: 800;
-  letter-spacing: -1.8px;
-  line-height: 1.22;
-  margin: 0 0 20px;
+  color: #172554;
 }
 
 .ws-hero-copy h2 span {
-  display: block;
-  color: #83bdff;
+  color: #2563eb;
 }
 
 .ws-hero-copy p {
-  max-width: 690px;
-  color: #d8e9fa;
-  font-size: 15px;
-  line-height: 1.9;
-  margin: 0;
+  color: #64748b;
 }
 
-.ws-hero-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 13px;
-  margin-top: 28px;
-}
-
-.ws-hero-primary,
-.ws-hero-secondary {
-  min-height: 52px;
-  border-radius: 11px;
-  padding: 0 21px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 13px;
-  font-size: 14px;
-  font-weight: 800;
-  transition: 0.2s ease;
-}
-
-.ws-hero-primary {
-  background: white;
-  border: 1px solid white;
-  color: #173a5b;
-}
-
-.ws-hero-primary:hover {
-  background: #eaf3ff;
-  transform: translateY(-2px);
+.ws-hero-footnote {
+  color: #64748b;
 }
 
 .ws-hero-secondary {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: white;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
 }
 
 .ws-hero-secondary:hover {
-  background: rgba(255, 255, 255, 0.17);
-  transform: translateY(-2px);
+  background: #eff6ff;
 }
 
 .ws-hero-footnote {
@@ -931,8 +914,11 @@
     position: fixed;
     left: 0;
     top: 0;
+    bottom: 0;
     width: 280px;
     min-width: 280px;
+    height: 100vh;
+    max-height: 100vh;
     transform: translateX(-105%);
     transition: transform 0.25s ease;
     box-shadow: 10px 0 35px rgba(20, 45, 78, 0.1);
@@ -940,6 +926,11 @@
 
   .ws-sidebar.ws-sidebar-open {
     transform: translateX(0);
+  }
+
+  .ws-navigation {
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .ws-mobile-overlay {
@@ -1082,5 +1073,265 @@
 
   .ws-header-left strong {
     font-size: 12px;
+  }
+}
+
+
+/* =========================================
+   APPSCALE - WHITE HERO BANNER
+========================================= */
+
+.ws-hero-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 410px;
+  padding: 48px 50px;
+  overflow: hidden;
+  border: 1px solid #e5edf7;
+  border-radius: 23px;
+  background: #ffffff !important;
+  box-shadow: 0 18px 40px rgba(25, 70, 112, 0.07);
+}
+
+/* Decorative background circles */
+
+.ws-hero-card::before,
+.ws-hero-card::after {
+  border-color: rgba(37, 99, 235, 0.07);
+}
+
+/* Text content */
+
+.ws-hero-copy {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 720px;
+}
+
+.ws-hero-pill {
+  display: inline-flex !important;
+  align-items: center;
+  width: fit-content !important;
+  max-width: max-content;
+  padding: 10px 16px;
+  margin-bottom: 28px;
+  gap: 9px;
+  border: 1px solid #dbeafe;
+  border-radius: 30px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  white-space: nowrap;
+}
+
+.ws-hero-copy h2 {
+  max-width: 720px;
+  margin: 0 0 20px;
+  color: #172554 !important;
+  font-family: "Manrope", "Segoe UI", sans-serif;
+  font-size: clamp(32px, 3.4vw, 49px);
+  font-weight: 800;
+  letter-spacing: -1.8px;
+  line-height: 1.22;
+}
+
+.ws-hero-copy h2 span {
+  display: block;
+  color: #2563eb !important;
+}
+
+.ws-hero-copy p {
+  max-width: 690px;
+  margin: 0;
+  color: #64748b !important;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+/* Buttons */
+
+.ws-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin-top: 28px;
+}
+
+.ws-hero-primary,
+.ws-hero-secondary {
+  min-height: 52px;
+  padding: 0 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ws-hero-primary {
+  background: #2563eb !important;
+  border: 1px solid #2563eb !important;
+  color: #ffffff !important;
+}
+
+.ws-hero-primary:hover {
+  background: #1d4ed8 !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.18);
+}
+
+.ws-hero-secondary {
+  background: #ffffff !important;
+  border: 1px solid #bfdbfe !important;
+  color: #2563eb !important;
+}
+
+.ws-hero-secondary:hover {
+  background: #eff6ff !important;
+  transform: translateY(-2px);
+}
+
+/* Security note */
+
+.ws-hero-footnote {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 27px;
+  color: #64748b !important;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Illustration */
+
+.ws-hero-visual {
+  z-index: 1;
+}
+
+.ws-orbit {
+  border-color: rgba(37, 99, 235, 0.10);
+}
+
+.ws-hero-logo {
+  box-shadow: 0 15px 35px rgba(37, 99, 235, 0.18);
+}
+
+/* Floating illustration cards stay dark */
+
+.ws-floating-card {
+  background: #102b49;
+  color: #ffffff;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+  .ws-hero-card {
+    padding: 35px 30px;
+  }
+
+  .ws-hero-copy {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .ws-hero-card {
+    min-height: 440px;
+    padding: 30px 22px;
+  }
+
+  .ws-hero-copy h2 {
+    font-size: 32px;
+  }
+
+  .ws-hero-copy p {
+    font-size: 13px;
+  }
+
+  .ws-hero-visual {
+    opacity: 0.15;
+    right: -105px;
+  }
+
+  .ws-hero-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+
+
+/* =========================================
+   APPSCALE - SIDEBAR SCROLL BEHAVIOUR
+   Keep the brand fixed; scroll everything below it.
+========================================= */
+
+.ws-sidebar {
+  height: 100vh;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd8e8 transparent;
+  overscroll-behavior: contain;
+}
+
+.ws-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ws-sidebar::-webkit-scrollbar-thumb {
+  background: #cbd8e8;
+  border-radius: 10px;
+}
+
+.ws-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ws-brand {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+/* The complete menu and account area now move with the sidebar. */
+.ws-navigation {
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
+  padding-right: 5px;
+}
+
+.ws-sidebar-bottom {
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+@media (max-width: 760px) {
+  .ws-sidebar {
+    height: 100vh;
+    min-height: 0;
+    max-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .ws-navigation {
+    min-height: auto;
+    overflow: visible;
   }
 }
