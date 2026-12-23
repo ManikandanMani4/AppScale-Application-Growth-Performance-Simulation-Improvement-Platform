@@ -50,7 +50,12 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return pwd_context.verify(password, hashed_password)
 
 
-def create_access_token(user_id: int, email: str, full_name: str = "") -> str:
+
+def create_access_token(
+    user_id: str | int,
+    email: str,
+    full_name: str = "",
+) -> str:
     now = datetime.now(timezone.utc)
     expires = now + timedelta(minutes=TOKEN_EXPIRE_MINUTES)
 
@@ -63,4 +68,9 @@ def create_access_token(user_id: int, email: str, full_name: str = "") -> str:
         "exp": expires,
     }
 
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(
+        payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+

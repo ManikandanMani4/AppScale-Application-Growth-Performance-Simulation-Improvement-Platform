@@ -1,11 +1,14 @@
-import json
+
+import hashlib
+from datetime import datetime, timezone
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from mysql.connector import Error
+from google.api_core.exceptions import GoogleAPICallError
 
 from app.auth.dependencies import get_current_user
 from app.core.logging import get_logger
-from app.database.connection import get_db_connection
+from app.database.firebase import get_firestore_db
 from app.discovery.source_manager import discover_applications
 from app.schemas.feature_schema import DiscoveryRequest, SaveDiscoveryRequest
 
@@ -17,77 +20,146 @@ router = APIRouter(
 )
 
 
+def _saved_document_id(user_id: str, external_id: str) -> str:
+    """Generate a stable document ID to prevent duplicate saved discoveries."""
+    raw = f"{user_id}:{external_id}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _serialize_discovery(document):
+    record = document.to_dict() or {}
+
+    created_at = record.get("created_at")
+    if created_at is not None:
+        record["created_at"] = (
+            created_at.isoformat()
+            if hasattr(created_at, "isoformat")
+            else str(created_at)
+        )
+
+    if record.get("similarity_score") is not None:
+        record["similarity_score"] = float(record["similarity_score"])
+
+    record["id"] = document.id
+    return record
+
+
 @router.post("/search")
 def search_similar_apps(
     data: DiscoveryRequest,
     current_user: dict = Depends(get_current_user),
 ):
     query_profile = data.model_dump()
-    if data.application_id and not data.description:
-        conn = get_db_connection()
-        if conn:
-            cursor = conn.cursor(dictionary=True)
-            try:
-                cursor.execute(
-                    "SELECT app_name, app_type, description, technologies FROM applications WHERE id=%s AND user_id=%s",
-                    (data.application_id, current_user["id"]),
-                )
-                app_row = cursor.fetchone()
-                if app_row:
-                    query_profile["app_name"] = query_profile["app_name"] or app_row["app_name"]
-                    query_profile["description"] = query_profile["description"] or (app_row.get("description") or "")
-                    if not query_profile["technologies"] and app_row.get("technologies"):
-                        query_profile["technologies"] = [
-                            t.strip() for t in app_row["technologies"].split(",") if t.strip()
-                        ]
-            except Error as error:
-                logger.warning("Could not enrich discovery query from DB: %s", error)
-            finally:
-                cursor.close()
-                conn.close()
 
-    result = discover_applications(
-        query_profile=query_profile,
-        include_github=data.include_github,
-        top_k=data.top_k,
-    )
-    return {
-        "message": "Similar applications ranked successfully",
-        **result,
-    }
+    try:
+        db = get_firestore_db()
+
+        if data.application_id:
+            application_ref = (
+                db.collection("applications")
+                .document(str(data.application_id))
+            )
+            application_doc = application_ref.get()
+
+            if not application_doc.exists:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Application not found",
+                )
+
+            app_row = application_doc.to_dict() or {}
+
+            if str(app_row.get("user_id")) != str(current_user["id"]):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You do not have permission to access this application",
+                )
+
+            query_profile["app_name"] = (
+                query_profile.get("app_name")
+                or app_row.get("app_name")
+                or app_row.get("name")
+            )
+
+            query_profile["description"] = (
+                query_profile.get("description")
+                or app_row.get("description")
+                or ""
+            )
+
+            if not query_profile.get("technologies"):
+                technologies = app_row.get("technologies") or []
+
+                if isinstance(technologies, str):
+                    technologies = [
+                        item.strip()
+                        for item in technologies.split(",")
+                        if item.strip()
+                    ]
+
+                query_profile["technologies"] = technologies
+
+        result = discover_applications(
+            query_profile=query_profile,
+            include_github=data.include_github,
+            top_k=data.top_k,
+        )
+
+        return {
+            "message": "Similar applications ranked successfully",
+            **result,
+        }
+
+    except HTTPException:
+        raise
+    except GoogleAPICallError as error:
+        logger.error("Firestore discovery lookup failed: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Firestore is currently unavailable",
+        )
+    except Exception as error:
+        logger.exception("Similar application search failed: %s", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to search for similar applications",
+        )
 
 
 @router.get("/saved")
-def list_saved_discoveries(current_user: dict = Depends(get_current_user)):
-    conn = get_db_connection()
-    if conn is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-    cursor = conn.cursor(dictionary=True)
+def list_saved_discoveries(
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        cursor.execute(
-            """
-            SELECT id, application_id, external_id, app_name, category, similarity_score, metadata_json, created_at
-            FROM saved_discoveries
-            WHERE user_id = %s
-            ORDER BY id DESC
-            """,
-            (current_user["id"],),
+        db = get_firestore_db()
+
+        documents = (
+            db.collection("saved_discoveries")
+            .where("user_id", "==", str(current_user["id"]))
+            .stream()
         )
-        rows = cursor.fetchall()
-        for row in rows:
-            if isinstance(row.get("metadata_json"), str):
-                row["metadata_json"] = json.loads(row["metadata_json"])
-            if row.get("similarity_score") is not None:
-                row["similarity_score"] = float(row["similarity_score"])
-            if row.get("created_at") is not None:
-                row["created_at"] = str(row["created_at"])
+
+        rows = [_serialize_discovery(doc) for doc in documents]
+
+        rows.sort(
+            key=lambda row: row.get("created_at") or "",
+            reverse=True,
+        )
+
         return {"saved": rows}
-    except Error as error:
+
+    except GoogleAPICallError as error:
         logger.error("Failed to list saved discoveries: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to load saved discoveries")
-    finally:
-        cursor.close()
-        conn.close()
+        raise HTTPException(
+            status_code=503,
+            detail="Firestore is currently unavailable",
+        )
+    except Exception as error:
+        logger.exception("Failed to list saved discoveries: %s", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to load saved discoveries",
+        )
 
 
 @router.post("/saved", status_code=status.HTTP_201_CREATED)
@@ -95,41 +167,92 @@ def save_discovery(
     data: SaveDiscoveryRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    conn = get_db_connection()
-    if conn is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-    cursor = conn.cursor()
     try:
-        cursor.execute(
-            """
-            INSERT INTO saved_discoveries
-              (user_id, application_id, external_id, app_name, category, similarity_score, metadata_json)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE
-              app_name = VALUES(app_name),
-              category = VALUES(category),
-              similarity_score = VALUES(similarity_score),
-              metadata_json = VALUES(metadata_json)
-            """,
-            (
-                current_user["id"],
-                data.application_id,
-                data.external_id,
-                data.app_name,
-                data.category,
-                data.similarity_score,
-                json.dumps(data.metadata),
-            ),
+        db = get_firestore_db()
+        user_id = str(current_user["id"])
+
+        if data.application_id:
+            application_doc = (
+                db.collection("applications")
+                .document(str(data.application_id))
+                .get()
+            )
+
+            if not application_doc.exists:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Application not found",
+                )
+
+            app_data = application_doc.to_dict() or {}
+
+            if str(app_data.get("user_id")) != user_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="You do not have permission to access this application",
+                )
+
+        external_id = str(data.external_id).strip()
+
+        if not external_id:
+            raise HTTPException(
+                status_code=422,
+                detail="external_id cannot be empty",
+            )
+
+        document_id = _saved_document_id(user_id, external_id)
+        document_ref = (
+            db.collection("saved_discoveries")
+            .document(document_id)
         )
-        conn.commit()
-        return {"message": "Discovery saved", "external_id": data.external_id}
-    except Error as error:
-        conn.rollback()
-        logger.error("Failed to save discovery: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to save discovery")
-    finally:
-        cursor.close()
-        conn.close()
+
+        existing_doc = document_ref.get()
+
+        record = {
+            "user_id": user_id,
+            "application_id": (
+                str(data.application_id)
+                if data.application_id
+                else None
+            ),
+            "external_id": external_id,
+            "app_name": data.app_name,
+            "category": data.category,
+            "similarity_score": (
+                float(data.similarity_score)
+                if data.similarity_score is not None
+                else None
+            ),
+            "metadata_json": data.metadata,
+            "created_at": (
+                (existing_doc.to_dict() or {}).get("created_at")
+                if existing_doc.exists
+                else datetime.now(timezone.utc)
+            ),
+            "updated_at": datetime.now(timezone.utc),
+        }
+
+        document_ref.set(record)
+
+        return {
+            "message": "Discovery saved",
+            "external_id": external_id,
+        }
+
+    except HTTPException:
+        raise
+    except GoogleAPICallError as error:
+        logger.error("Firestore save discovery failed: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Firestore is currently unavailable",
+        )
+    except Exception as error:
+        logger.exception("Failed to save discovery: %s", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save discovery",
+        )
 
 
 @router.delete("/saved/{external_id:path}")
@@ -137,25 +260,40 @@ def delete_saved_discovery(
     external_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    conn = get_db_connection()
-    if conn is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-    cursor = conn.cursor()
     try:
-        cursor.execute(
-            "DELETE FROM saved_discoveries WHERE user_id=%s AND external_id=%s",
-            (current_user["id"], external_id),
+        db = get_firestore_db()
+        user_id = str(current_user["id"])
+
+        document_id = _saved_document_id(user_id, external_id)
+
+        document_ref = (
+            db.collection("saved_discoveries")
+            .document(document_id)
         )
-        conn.commit()
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Saved discovery not found")
+
+        document = document_ref.get()
+
+        if not document.exists:
+            raise HTTPException(
+                status_code=404,
+                detail="Saved discovery not found",
+            )
+
+        document_ref.delete()
+
         return {"message": "Saved discovery removed"}
+
     except HTTPException:
         raise
-    except Error as error:
-        conn.rollback()
-        logger.error("Failed to delete saved discovery: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to remove saved discovery")
-    finally:
-        cursor.close()
-        conn.close()
+    except GoogleAPICallError as error:
+        logger.error("Firestore delete discovery failed: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Firestore is currently unavailable",
+        )
+    except Exception as error:
+        logger.exception("Failed to delete discovery: %s", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to remove saved discovery",
+        )

@@ -1,21 +1,27 @@
-# AppScale Backend Dependencies (pinned from backend/.venv)
-# Install with: backend\.venv\Scripts\pip install -r backend\requirements.txt
+
+# AppScale Backend Dependencies
 
 fastapi==0.165.2
 uvicorn==0.56.0
 pydantic==2.14.4
 email-validator==2.4.0
 python-dotenv==1.2.4
-mysql-connector-python==26.10.0
+
+# Firebase Firestore
+firebase-admin==7.8.0
+
+# Authentication and Security
 python-jose[cryptography]==3.5.0
 passlib==1.9.6
 bcrypt==5.1.0
+
+# API and Data Processing
 python-multipart==0.0.34
 requests==2.34.2
 numpy==2.5.5
 pandas==3.1.2
 
-# Optional AI / Load Testing / Test Tooling (install only when needed)
+# Optional AI / Load Testing / Test Tooling
 # sentence-transformers
 # faiss-cpu
 # locust

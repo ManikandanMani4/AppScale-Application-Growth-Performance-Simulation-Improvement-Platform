@@ -1,3 +1,0 @@
-# Use backend/requirements.txt for backend Python dependencies.
-# This file is retained as a pointer to avoid breaking external references.
--r backend/requirements.txt

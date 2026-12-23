@@ -32,15 +32,18 @@ function App() {
   const navigate = useNavigate();
 
   const [authed, setAuthed] = useState(() => isAuthenticated());
+
   const [sessionChecking, setSessionChecking] = useState(
     () => isAuthenticated()
   );
+
   const [backendStatus, setBackendStatus] = useState("checking");
 
   // Listen for login and logout changes
   useEffect(() => {
     const syncAuth = () => {
       const loggedIn = isAuthenticated();
+
       setAuthed(loggedIn);
       setSessionChecking(loggedIn);
     };
@@ -57,13 +60,10 @@ function App() {
   // Verify the saved token with the backend
   useEffect(() => {
     if (!authed) {
-      setSessionChecking(false);
       return;
     }
 
     let active = true;
-
-    setSessionChecking(true);
 
     fetchCurrentUser()
       .then(() => {
@@ -108,9 +108,9 @@ function App() {
   }, []);
 
   const handleLogout = () => {
-  logoutUser();
-  navigate("/", { replace: true });
-};
+    logoutUser();
+    navigate("/", { replace: true });
+  };
 
   return (
     <Routes>

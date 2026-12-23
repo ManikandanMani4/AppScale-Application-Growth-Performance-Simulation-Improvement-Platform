@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Settings.css";
 import {
   Activity,
@@ -10,6 +10,7 @@ import {
   Calculator,
   ChartNoAxesCombined,
   ChevronRight,
+  ChevronDown,
   FileText,
   FolderOpen,
   Gauge,
@@ -29,6 +30,7 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  UserRound,
   X,
 } from "lucide-react";
 
@@ -74,13 +76,42 @@ const menuItems = [
 function Workspace({ onExit, backendStatus = "checking" }) {
   const [active, setActive] = useState("Dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
+
   const currentUser = getLoggedInUser();
   const displayName = currentUser?.full_name || currentUser?.email || "Developer";
   const initial = displayName.trim().charAt(0).toUpperCase() || "A";
 
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setProfileOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
   const changePage = (page) => {
     setActive(page);
     setMenuOpen(false);
+    setProfileOpen(false);
+  };
+
+  const handleLogout = () => {
+    setProfileOpen(false);
+    onExit?.();
   };
 
   const statusLabel =
@@ -94,6 +125,27 @@ function Workspace({ onExit, backendStatus = "checking" }) {
 
   return (
     <div className="ws-app">
+      <style>{`
+        .ws-header { position: relative; z-index: 20; overflow: visible; }
+        .ws-header-right { overflow: visible; }
+        .ws-profile-wrapper { position: relative; z-index: 1000; }
+        .ws-profile-trigger { cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .ws-profile-trigger:hover, .ws-profile-trigger.ws-avatar-active { background: #e1eaff; }
+        .ws-profile-chevron { transition: transform .2s ease; }
+        .ws-profile-chevron-open { transform: rotate(180deg); }
+        .ws-profile-dropdown { position: absolute; top: calc(100% + 12px); right: 0; width: 250px; max-width: calc(100vw - 24px); padding: 10px; background: #fff; border: 1px solid #e8edf4; border-radius: 14px; box-shadow: 0 12px 35px rgba(20,35,60,.15); z-index: 9999; animation: wsProfileIn .2s ease; }
+        .ws-profile-user { display: flex; align-items: center; gap: 12px; padding: 10px; }
+        .ws-dropdown-avatar { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #eaf0ff; color: #3268c8; font-weight: 700; }
+        .ws-profile-user-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .ws-profile-user-info strong { color: #202938; font-size: 13px; overflow-wrap: anywhere; }
+        .ws-profile-user-info span { color: #8490a3; font-size: 11px; }
+        .ws-profile-divider { height: 1px; background: #edf0f5; margin: 7px 0; }
+        .ws-profile-dropdown > button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 11px 10px; border: 0; border-radius: 8px; background: transparent; color: #475569; font-size: 13px; text-align: left; cursor: pointer; }
+        .ws-profile-dropdown > button:hover { background: #f3f6fb; color: #2563eb; }
+        .ws-profile-dropdown > .ws-profile-logout { color: #dc4545; }
+        .ws-profile-dropdown > .ws-profile-logout:hover { background: #fff1f1; color: #dc2626; }
+        @keyframes wsProfileIn { from { opacity: 0; transform: translateY(-7px); } to { opacity: 1; transform: translateY(0); } }
+      `}</style>
       {menuOpen && (
         <button
           type="button"
@@ -214,16 +266,61 @@ function Workspace({ onExit, backendStatus = "checking" }) {
             >
               <Bell size={19} />
             </button>
-            <button
-              type="button"
-              className="ws-header-icon"
-              aria-label="Settings"
-              onClick={() => changePage("Settings")}
-            >
-              <Settings size={19} />
-            </button>
-            <div className="ws-avatar" title={displayName}>
-              {initial}
+            <div className="ws-profile-wrapper" ref={profileRef}>
+              <button
+                type="button"
+                className={`ws-avatar ws-profile-trigger ${profileOpen ? "ws-avatar-active" : ""}`}
+                title={displayName}
+                onClick={() => setProfileOpen((previous) => !previous)}
+                aria-label="Open profile menu"
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+              >
+                <span>{initial}</span>
+                <ChevronDown
+                  size={14}
+                  className={`ws-profile-chevron ${profileOpen ? "ws-profile-chevron-open" : ""}`}
+                />
+              </button>
+
+              {profileOpen && (
+                <div className="ws-profile-dropdown" role="menu">
+                  <div className="ws-profile-user">
+                    <div className="ws-dropdown-avatar">{initial}</div>
+                    <div className="ws-profile-user-info">
+                      <strong>{displayName}</strong>
+                      <span>Administrator</span>
+                    </div>
+                  </div>
+
+                  <div className="ws-profile-divider" />
+
+                  <button type="button" role="menuitem" onClick={() => changePage("Settings")}>
+                    <UserRound size={17} />
+                    <span>My Profile</span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => changePage("Settings")}>
+                    <Settings size={17} />
+                    <span>Account Settings</span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => changePage("Settings")}>
+                    <ShieldCheck size={17} />
+                    <span>Security</span>
+                  </button>
+
+                  <div className="ws-profile-divider" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-profile-logout"
+                    onClick={handleLogout}
+                  >
+                    <LogOut size={17} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -287,8 +384,13 @@ function Dashboard({ changePage, displayName }) {
     getApplications()
       .then((res) => {
         if (!active) return;
-        const rows = Array.isArray(res) ? res : [];
-        setAppCount(rows.length);
+        const rows = Array.isArray(res)
+  ? res
+  : Array.isArray(res?.applications)
+    ? res.applications
+    : [];
+
+setAppCount(rows.length);
       })
       .catch(() => {
         if (active) setAppCount(null);
@@ -464,7 +566,7 @@ function Dashboard({ changePage, displayName }) {
           </h3>
           <p>
             {appCount === null
-              ? "Connect MySQL to persist and track your application portfolio."
+              ? "Connect to your AppScale workspace to manage and track your applications."
               : "Manage applications, run static analyses, and generate reports."}
           </p>
           <button

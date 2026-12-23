@@ -1335,3 +1335,255 @@ box-shadow: 0 12px 35px rgba(15, 23, 42, 0.06);
     overflow: visible;
   }
 }
+
+/* =====================================================
+   APPSCALE RESPONSIVE DASHBOARD FIX
+   Tablet, laptop split-screen and mobile layouts
+===================================================== */
+
+/* Prevent horizontal overflow */
+.ws-app,
+.ws-main,
+.ws-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ws-content {
+  overflow-x: clip;
+}
+
+.ws-welcome-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.ws-welcome-heading h1 {
+  overflow-wrap: anywhere;
+  font-size: clamp(27px, 3vw, 43px);
+}
+
+.ws-hero-copy {
+  min-width: 0;
+}
+
+/* Tablet and split-screen laptop */
+@media (max-width: 1100px) {
+  .ws-content {
+    padding: 30px 26px;
+  }
+
+  .ws-welcome-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+
+  .ws-welcome-heading h1 {
+    font-size: clamp(27px, 3.5vw, 36px);
+    line-height: 1.25;
+  }
+
+  .ws-welcome-heading p {
+    font-size: 14px;
+  }
+
+  .ws-hero-card {
+    min-height: auto;
+    padding: 38px;
+  }
+
+  /* Remove the illustration when space is limited */
+  .ws-hero-visual {
+    display: none;
+  }
+
+  .ws-hero-copy {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .ws-hero-copy h2 {
+    max-width: 750px;
+    font-size: clamp(30px, 4vw, 43px);
+  }
+
+  .ws-hero-copy p {
+    max-width: 680px;
+  }
+
+  .ws-quick-grid,
+  .ws-option-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ws-header {
+    padding: 0 22px;
+  }
+
+  .ws-environment {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* Smaller tablets */
+@media (max-width: 850px) {
+  .ws-sidebar {
+    width: 270px;
+    min-width: 270px;
+  }
+
+  .ws-header {
+    padding: 0 18px;
+  }
+
+  .ws-header-left {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ws-header-left strong {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ws-welcome-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ws-primary-button {
+    min-height: 46px;
+  }
+
+  .ws-hero-card {
+    padding: 32px;
+  }
+
+  .ws-hero-copy h2 {
+    font-size: clamp(29px, 5vw, 39px);
+  }
+}
+
+/* Mobile navigation and content */
+@media (max-width: 760px) {
+  .ws-content {
+    padding: 25px 18px;
+  }
+
+  .ws-header {
+    padding: 0 14px;
+  }
+
+  .ws-header-left {
+    gap: 7px;
+    font-size: 12px;
+  }
+
+  .ws-header-right {
+    gap: 7px;
+  }
+
+  .ws-welcome-heading {
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .ws-welcome-heading h1 {
+    font-size: clamp(25px, 6vw, 33px);
+    letter-spacing: -1px;
+  }
+
+  .ws-welcome-heading p {
+    font-size: 13px;
+  }
+
+  .ws-hero-card {
+    padding: 28px 23px;
+    border-radius: 18px;
+  }
+
+  .ws-hero-pill {
+    font-size: 10px;
+    padding: 9px 12px;
+    margin-bottom: 22px;
+  }
+
+  .ws-hero-copy h2 {
+    font-size: clamp(27px, 6vw, 36px);
+    letter-spacing: -1px;
+    line-height: 1.25;
+  }
+
+  .ws-hero-copy p {
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .ws-hero-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ws-hero-primary,
+  .ws-hero-secondary {
+    width: 100%;
+  }
+
+  .ws-hero-footnote {
+    align-items: flex-start;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .ws-quick-grid,
+  .ws-option-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ws-quick-card {
+    min-height: 120px;
+  }
+
+  .ws-get-started,
+  .ws-empty-overview {
+    margin-top: 32px;
+  }
+
+  .ws-footer {
+    flex-direction: column;
+    line-height: 1.6;
+  }
+}
+
+/* Very small phones */
+@media (max-width: 420px) {
+  .ws-content {
+    padding: 22px 14px;
+  }
+
+  .ws-header-left strong {
+    max-width: 110px;
+  }
+
+  .ws-header-icon,
+  .ws-avatar {
+    width: 35px;
+    height: 35px;
+  }
+
+  .ws-hero-card {
+    padding: 24px 18px;
+  }
+
+  .ws-hero-copy h2 {
+    font-size: 27px;
+  }
+
+  .ws-quick-card {
+    padding: 17px;
+  }
+}

@@ -1,0 +1,19 @@
+# Firebase credentials
+backend/credentials/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Virtual environments
+.venv/
+venv/
+
+# Node modules
+node_modules/

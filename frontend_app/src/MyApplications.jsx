@@ -60,16 +60,16 @@ function MyApplications() {
   // Load applications from FastAPI
   const loadApplications = useCallback(async () => {
     try {
-      setLoading(true);
-      setError("");
-
       const response = await getApplications();
 
       const records = Array.isArray(response)
         ? response
-        : response.applications ?? [];
+        : Array.isArray(response?.applications)
+          ? response.applications
+          : [];
 
       setApplications(records.map(normalizeApplication));
+      setError("");
     } catch (err) {
       setError(err.message || "Unable to load applications.");
     } finally {
@@ -77,27 +77,41 @@ function MyApplications() {
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    getApplications()
-      .then((response) => {
-        if (!active) return;
-        const records = Array.isArray(response)
-          ? response
-          : response.applications ?? [];
-        setApplications(records.map(normalizeApplication));
-        setError("");
-      })
-      .catch((err) => {
-        if (active) setError(err.message || "Unable to load applications.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Initial application loading
+useEffect(() => {
+  let cancelled = false;
+
+  const fetchInitialApplications = async () => {
+    try {
+      const response = await getApplications();
+
+      if (cancelled) return;
+
+      const records = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.applications)
+          ? response.applications
+          : [];
+
+      setApplications(records.map(normalizeApplication));
+      setError("");
+    } catch (err) {
+      if (!cancelled) {
+        setError(err.message || "Unable to load applications.");
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }
+  };
+
+  fetchInitialApplications();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   // Search applications
   const filteredApplications = useMemo(() => {
@@ -112,6 +126,7 @@ function MyApplications() {
     });
   }, [applications, search]);
 
+  // Open add application form
   const openAddForm = () => {
     setEditingId(null);
     setForm(emptyForm);
@@ -119,6 +134,7 @@ function MyApplications() {
     setShowForm(true);
   };
 
+  // Open edit application form
   const openEditForm = (app) => {
     setEditingId(app.id);
 
@@ -135,6 +151,7 @@ function MyApplications() {
     setShowForm(true);
   };
 
+  // Handle form changes
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -205,6 +222,7 @@ function MyApplications() {
     }
   };
 
+  // Select application icon
   const getIcon = (type) => {
     if (type === "Mobile Application") return Smartphone;
     if (type === "Desktop Application") return Monitor;

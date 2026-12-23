@@ -1,11 +1,14 @@
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from mysql.connector import Error
 from pydantic import BaseModel, Field
 
 from app.analytics.metrics_analysis import summarize_metrics
 from app.auth.dependencies import get_current_user
 from app.core.logging import get_logger
-from app.database.connection import get_db_connection
+from app.database.firebase import get_firestore_db
 from app.monitoring.alert_manager import evaluate_metric_alerts
 
 logger = get_logger("appscale.monitoring")
@@ -17,7 +20,7 @@ router = APIRouter(
 
 
 class MetricIngestRequest(BaseModel):
-    application_id: int
+    application_id: str
     cpu_percent: float = Field(ge=0, le=100)
     memory_percent: float = Field(ge=0, le=100)
     response_time_ms: float = Field(ge=0, le=60_000)
@@ -26,91 +29,157 @@ class MetricIngestRequest(BaseModel):
     source: str = Field(default="manual", max_length=60)
 
 
+def serialize_metric(doc):
+    metric = doc.to_dict() or {}
+    metric["id"] = doc.id
+
+    recorded_at = metric.get("recorded_at")
+    if isinstance(recorded_at, datetime):
+        metric["recorded_at"] = recorded_at.isoformat()
+
+    for key in (
+        "cpu_percent",
+        "memory_percent",
+        "response_time_ms",
+        "requests_per_sec",
+        "error_rate_percent",
+    ):
+        if metric.get(key) is not None:
+            metric[key] = float(metric[key])
+
+    return metric
+
+
 @router.post("/metrics", status_code=status.HTTP_201_CREATED)
 def record_metric(
     data: MetricIngestRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    conn = get_db_connection()
-    if conn is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            "SELECT id FROM applications WHERE id=%s AND user_id=%s",
-            (data.application_id, current_user["id"]),
-        )
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Application not found")
+    db = get_firestore_db()
+    user_id = str(current_user["id"])
 
-        cursor.execute(
-            """
-            INSERT INTO monitoring_metrics
-              (user_id, application_id, cpu_percent, memory_percent, response_time_ms, requests_per_sec, error_rate_percent, source)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                current_user["id"],
-                data.application_id,
-                data.cpu_percent,
-                data.memory_percent,
-                data.response_time_ms,
-                data.requests_per_sec,
-                data.error_rate_percent,
-                data.source,
-            ),
+    try:
+        application = (
+            db.collection("applications")
+            .document(data.application_id)
+            .get()
         )
-        conn.commit()
+
+        if not application.exists:
+            raise HTTPException(
+                status_code=404,
+                detail="Application not found",
+            )
+
+        application_data = application.to_dict() or {}
+
+        if str(application_data.get("user_id")) != user_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Application not found",
+            )
+
+        metric_id = str(uuid4())
+
+        metric_data = {
+            "id": metric_id,
+            "user_id": user_id,
+            "application_id": data.application_id,
+            "cpu_percent": data.cpu_percent,
+            "memory_percent": data.memory_percent,
+            "response_time_ms": data.response_time_ms,
+            "requests_per_sec": data.requests_per_sec,
+            "error_rate_percent": data.error_rate_percent,
+            "source": data.source,
+            "recorded_at": datetime.now(timezone.utc),
+        }
+
+        db.collection("monitoring_metrics").document(
+            metric_id
+        ).create(metric_data)
+
         alerts = evaluate_metric_alerts(data.model_dump())
-        return {"message": "Metric recorded", "metric_id": cursor.lastrowid, "alerts": alerts}
+
+        return {
+            "message": "Metric recorded",
+            "metric_id": metric_id,
+            "alerts": alerts,
+        }
+
     except HTTPException:
         raise
-    except Error as error:
-        conn.rollback()
-        logger.error("Failed to record metric: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to record monitoring metric")
-    finally:
-        cursor.close()
-        conn.close()
+    except Exception as error:
+        logger.exception("Failed to record metric: %s", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to record monitoring metric",
+        )
 
 
 @router.get("/metrics/{application_id}")
 def get_application_metrics(
-    application_id: int,
+    application_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    conn = get_db_connection()
-    if conn is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-    cursor = conn.cursor(dictionary=True)
+    db = get_firestore_db()
+    user_id = str(current_user["id"])
+
     try:
-        cursor.execute(
-            """
-            SELECT id, cpu_percent, memory_percent, response_time_ms, requests_per_sec, error_rate_percent, source, recorded_at
-            FROM monitoring_metrics
-            WHERE user_id = %s AND application_id = %s
-            ORDER BY recorded_at DESC
-            LIMIT 60
-            """,
-            (current_user["id"], application_id),
+        application = (
+            db.collection("applications")
+            .document(application_id)
+            .get()
         )
-        rows = cursor.fetchall()
-        for row in rows:
-            for k in ("cpu_percent", "memory_percent", "response_time_ms", "requests_per_sec", "error_rate_percent"):
-                if row.get(k) is not None:
-                    row[k] = float(row[k])
-            if row.get("recorded_at") is not None:
-                row["recorded_at"] = str(row["recorded_at"])
+
+        if not application.exists:
+            raise HTTPException(
+                status_code=404,
+                detail="Application not found",
+            )
+
+        application_data = application.to_dict() or {}
+
+        if str(application_data.get("user_id")) != user_id:
+            raise HTTPException(
+                status_code=404,
+                detail="Application not found",
+            )
+
+        documents = (
+            db.collection("monitoring_metrics")
+            .where("user_id", "==", user_id)
+            .where("application_id", "==", application_id)
+            .stream()
+        )
+
+        rows = [
+            serialize_metric(doc)
+            for doc in documents
+        ]
+
+        rows.sort(
+            key=lambda row: str(row.get("recorded_at") or ""),
+            reverse=True,
+        )
+
+        rows = rows[:60]
 
         alerts = evaluate_metric_alerts(rows[0]) if rows else []
+
         return {
             "metrics": list(reversed(rows)),
             "summary": summarize_metrics(rows),
             "alerts": alerts,
         }
-    except Error as error:
-        logger.error("Failed to fetch monitoring metrics: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to load monitoring metrics")
-    finally:
-        cursor.close()
-        conn.close()
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception(
+            "Failed to fetch monitoring metrics: %s",
+            error,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to load monitoring metrics",
+        )

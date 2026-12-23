@@ -1,10 +1,17 @@
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from mysql.connector import Error
+from google.api_core.exceptions import GoogleAPICallError
 
 from app.auth.dependencies import get_current_user
 from app.core.logging import get_logger
-from app.database.connection import get_db_connection
-from app.schemas.application_schema import ApplicationCreate, ApplicationUpdate
+from app.database.firebase import get_firestore_db
+from app.schemas.application_schema import (
+    ApplicationCreate,
+    ApplicationUpdate,
+)
 
 logger = get_logger("appscale.applications")
 
@@ -13,16 +20,46 @@ router = APIRouter(
     tags=["Application Management"],
 )
 
-_SELECT_COLUMNS = (
-    "id, user_id, app_name, app_type, description, technologies, "
-    "source_type, source_value, created_at"
-)
+COLLECTION_NAME = "applications"
 
 
-def _serialize_row(row: dict) -> dict:
-    if row.get("created_at") is not None:
-        row["created_at"] = str(row["created_at"])
-    return row
+def _serialize_document(document) -> dict:
+    """Convert Firestore document into API-friendly dictionary."""
+
+    data = document.to_dict()
+
+    created_at = data.get("created_at")
+
+    if created_at is not None:
+        data["created_at"] = created_at.isoformat()
+
+    return data
+
+
+def _get_owned_application(db, application_id: str, user_id: str):
+    """Retrieve an application only if it belongs to the current user."""
+
+    document = (
+        db.collection(COLLECTION_NAME)
+        .document(application_id)
+        .get()
+    )
+
+    if not document.exists:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    application = document.to_dict()
+
+    if application.get("user_id") != user_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    return document, application
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -30,199 +67,225 @@ def create_application(
     data: ApplicationCreate,
     current_user: dict = Depends(get_current_user),
 ):
-    connection = get_db_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-
-    cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute(
-            """
-            INSERT INTO applications
-              (user_id, app_name, app_type, description,
-               technologies, source_type, source_value)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                current_user["id"],
-                data.app_name,
-                data.app_type,
-                data.description,
-                data.technologies,
-                data.source_type,
-                data.source_value,
-            ),
-        )
-        connection.commit()
-        application_id = cursor.lastrowid
+        db = get_firestore_db()
+
+        application_id = str(uuid4())
+        user_id = str(current_user["id"])
+
+        application = {
+            "id": application_id,
+            "user_id": user_id,
+            "app_name": data.app_name,
+            "app_type": data.app_type,
+            "description": data.description or "",
+            "technologies": data.technologies or "",
+            "source_type": data.source_type,
+            "source_value": data.source_value or "",
+            "created_at": datetime.now(timezone.utc),
+        }
+
+        db.collection(COLLECTION_NAME).document(
+            application_id
+        ).create(application)
+
         return {
             "message": "Application created successfully",
             "application_id": application_id,
-            "application": {
-                "id": application_id,
-                "user_id": current_user["id"],
-                "app_name": data.app_name,
-                "app_type": data.app_type,
-                "description": data.description,
-                "technologies": data.technologies,
-                "source_type": data.source_type,
-                "source_value": data.source_value,
-            },
+            "application": _serialize_document_from_data(application),
         }
-    except Error as error:
-        connection.rollback()
-        logger.error("Failed to create application: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to create application")
-    finally:
-        cursor.close()
-        connection.close()
+
+    except HTTPException:
+        raise
+
+    except GoogleAPICallError:
+        logger.exception("Firestore error creating application")
+        raise HTTPException(
+            status_code=503,
+            detail="Database is currently unavailable",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error creating application")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to create application",
+        )
+
+
+def _serialize_document_from_data(data: dict) -> dict:
+    """Serialize a newly created application."""
+
+    result = data.copy()
+
+    if result.get("created_at") is not None:
+        result["created_at"] = result["created_at"].isoformat()
+
+    return result
 
 
 @router.get("/")
-def get_applications(current_user: dict = Depends(get_current_user)):
-    connection = get_db_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-
-    cursor = connection.cursor(dictionary=True)
+def get_applications(
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        cursor.execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
-            FROM applications
-            WHERE user_id = %s
-            ORDER BY id DESC
-            """,
-            (current_user["id"],),
+        db = get_firestore_db()
+        user_id = str(current_user["id"])
+
+        documents = (
+            db.collection(COLLECTION_NAME)
+            .where("user_id", "==", user_id)
+            .order_by("created_at", direction="DESCENDING")
+            .stream()
         )
-        rows = cursor.fetchall()
-        return [_serialize_row(row) for row in rows]
-    except Error as error:
-        logger.error("Failed to list applications: %s", error)
-        raise HTTPException(status_code=500, detail="Unable to fetch applications")
-    finally:
-        cursor.close()
-        connection.close()
+
+        return [
+            _serialize_document(document)
+            for document in documents
+        ]
+
+    except GoogleAPICallError:
+        logger.exception("Firestore error listing applications")
+        raise HTTPException(
+            status_code=503,
+            detail="Database is currently unavailable",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error listing applications")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch applications",
+        )
 
 
 @router.get("/{application_id}")
 def get_application(
-    application_id: int,
+    application_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    connection = get_db_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-
-    cursor = connection.cursor(dictionary=True)
     try:
-        cursor.execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
-            FROM applications
-            WHERE id = %s AND user_id = %s
-            """,
-            (application_id, current_user["id"]),
+        db = get_firestore_db()
+
+        document, _ = _get_owned_application(
+            db,
+            application_id,
+            str(current_user["id"]),
         )
-        row = cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Application not found")
-        return _serialize_row(row)
+
+        return _serialize_document(document)
+
     except HTTPException:
         raise
-    except Error as error:
-        logger.error("Failed to fetch application %s: %s", application_id, error)
-        raise HTTPException(status_code=500, detail="Unable to fetch application")
-    finally:
-        cursor.close()
-        connection.close()
+
+    except GoogleAPICallError:
+        logger.exception(
+            "Firestore error fetching application %s",
+            application_id,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Database is currently unavailable",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error fetching application")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to fetch application",
+        )
 
 
 @router.put("/{application_id}")
 def update_application(
-    application_id: int,
+    application_id: str,
     data: ApplicationUpdate,
     current_user: dict = Depends(get_current_user),
 ):
-    connection = get_db_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-
-    cursor = connection.cursor()
     try:
-        cursor.execute(
-            """
-            UPDATE applications
-            SET app_name=%s, app_type=%s, description=%s,
-                technologies=%s, source_type=%s, source_value=%s
-            WHERE id=%s AND user_id=%s
-            """,
-            (
-                data.app_name,
-                data.app_type,
-                data.description,
-                data.technologies,
-                data.source_type,
-                data.source_value,
-                application_id,
-                current_user["id"],
-            ),
+        db = get_firestore_db()
+
+        document, _ = _get_owned_application(
+            db,
+            application_id,
+            str(current_user["id"]),
         )
-        connection.commit()
 
-        if cursor.rowcount == 0:
-            check = connection.cursor()
-            try:
-                check.execute(
-                    "SELECT id FROM applications WHERE id=%s AND user_id=%s",
-                    (application_id, current_user["id"]),
-                )
-                exists = check.fetchone()
-            finally:
-                check.close()
-            if not exists:
-                raise HTTPException(status_code=404, detail="Application not found")
+        updates = {
+            "app_name": data.app_name,
+            "app_type": data.app_type,
+            "description": data.description or "",
+            "technologies": data.technologies or "",
+            "source_type": data.source_type,
+            "source_value": data.source_value or "",
+            "updated_at": datetime.now(timezone.utc),
+        }
 
-        return {"message": "Application updated successfully"}
+        document.reference.update(updates)
+
+        return {
+            "message": "Application updated successfully",
+            "application_id": application_id,
+        }
+
     except HTTPException:
         raise
-    except Error as error:
-        connection.rollback()
-        logger.error("Failed to update application %s: %s", application_id, error)
-        raise HTTPException(status_code=500, detail="Unable to update application")
-    finally:
-        cursor.close()
-        connection.close()
+
+    except GoogleAPICallError:
+        logger.exception(
+            "Firestore error updating application %s",
+            application_id,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Database is currently unavailable",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error updating application")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update application",
+        )
 
 
 @router.delete("/{application_id}")
 def delete_application(
-    application_id: int,
+    application_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    connection = get_db_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database is currently unavailable")
-
-    cursor = connection.cursor()
     try:
-        cursor.execute(
-            """
-            DELETE FROM applications
-            WHERE id=%s AND user_id=%s
-            """,
-            (application_id, current_user["id"]),
+        db = get_firestore_db()
+
+        document, _ = _get_owned_application(
+            db,
+            application_id,
+            str(current_user["id"]),
         )
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Application not found")
-        connection.commit()
-        return {"message": "Application deleted successfully"}
+
+        document.reference.delete()
+
+        return {
+            "message": "Application deleted successfully",
+            "application_id": application_id,
+        }
+
     except HTTPException:
         raise
-    except Error as error:
-        connection.rollback()
-        logger.error("Failed to delete application %s: %s", application_id, error)
-        raise HTTPException(status_code=500, detail="Unable to delete application")
-    finally:
-        cursor.close()
-        connection.close()
+
+    except GoogleAPICallError:
+        logger.exception(
+            "Firestore error deleting application %s",
+            application_id,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Database is currently unavailable",
+        )
+
+    except Exception:
+        logger.exception("Unexpected error deleting application")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete application",
+        )
