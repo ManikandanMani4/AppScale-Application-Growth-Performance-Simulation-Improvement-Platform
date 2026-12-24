@@ -1,16 +1,25 @@
 
 import hashlib
 from datetime import datetime, timezone
-from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    status,
+)
+
 from google.api_core.exceptions import GoogleAPICallError
 
 from app.auth.dependencies import get_current_user
 from app.core.logging import get_logger
 from app.database.firebase import get_firestore_db
 from app.discovery.source_manager import discover_applications
-from app.schemas.feature_schema import DiscoveryRequest, SaveDiscoveryRequest
+from app.schemas.feature_schema import (
+    DiscoveryRequest,
+    SaveDiscoveryRequest,
+)
+
 
 logger = get_logger("appscale.discovery")
 
@@ -20,16 +29,24 @@ router = APIRouter(
 )
 
 
-def _saved_document_id(user_id: str, external_id: str) -> str:
+def _saved_document_id(
+    user_id: str,
+    external_id: str,
+) -> str:
     """Generate a stable document ID to prevent duplicate saved discoveries."""
+
     raw = f"{user_id}:{external_id}"
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    return hashlib.sha256(
+        raw.encode("utf-8")
+    ).hexdigest()
 
 
 def _serialize_discovery(document):
     record = document.to_dict() or {}
 
     created_at = record.get("created_at")
+
     if created_at is not None:
         record["created_at"] = (
             created_at.isoformat()
@@ -38,9 +55,12 @@ def _serialize_discovery(document):
         )
 
     if record.get("similarity_score") is not None:
-        record["similarity_score"] = float(record["similarity_score"])
+        record["similarity_score"] = float(
+            record["similarity_score"]
+        )
 
     record["id"] = document.id
+
     return record
 
 
@@ -59,6 +79,7 @@ def search_similar_apps(
                 db.collection("applications")
                 .document(str(data.application_id))
             )
+
             application_doc = application_ref.get()
 
             if not application_doc.exists:
@@ -69,16 +90,22 @@ def search_similar_apps(
 
             app_row = application_doc.to_dict() or {}
 
-            if str(app_row.get("user_id")) != str(current_user["id"]):
+            if str(app_row.get("user_id")) != str(
+                current_user["id"]
+            ):
                 raise HTTPException(
                     status_code=403,
-                    detail="You do not have permission to access this application",
+                    detail=(
+                        "You do not have permission "
+                        "to access this application"
+                    ),
                 )
 
             query_profile["app_name"] = (
                 query_profile.get("app_name")
                 or app_row.get("app_name")
                 or app_row.get("name")
+                or ""
             )
 
             query_profile["description"] = (
@@ -87,8 +114,17 @@ def search_similar_apps(
                 or ""
             )
 
+            query_profile["category"] = (
+                query_profile.get("category")
+                or app_row.get("category")
+                or app_row.get("detected_category")
+                or ""
+            )
+
             if not query_profile.get("technologies"):
-                technologies = app_row.get("technologies") or []
+                technologies = app_row.get(
+                    "technologies"
+                ) or []
 
                 if isinstance(technologies, str):
                     technologies = [
@@ -99,6 +135,31 @@ def search_similar_apps(
 
                 query_profile["technologies"] = technologies
 
+            if not query_profile.get("features"):
+                features = app_row.get("features") or []
+
+                if isinstance(features, str):
+                    features = [
+                        item.strip()
+                        for item in features.split(",")
+                        if item.strip()
+                    ]
+
+                query_profile["features"] = features
+
+        if not (
+            query_profile.get("category")
+            or query_profile.get("app_name")
+            or query_profile.get("description")
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Provide an application name, category, "
+                    "or description before searching."
+                ),
+            )
+
         result = discover_applications(
             query_profile=query_profile,
             include_github=data.include_github,
@@ -106,20 +167,32 @@ def search_similar_apps(
         )
 
         return {
-            "message": "Similar applications ranked successfully",
+            "message": (
+                "Live similar-application discovery completed"
+            ),
             **result,
         }
 
     except HTTPException:
         raise
+
     except GoogleAPICallError as error:
-        logger.error("Firestore discovery lookup failed: %s", error)
+        logger.error(
+            "Firestore discovery lookup failed: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=503,
             detail="Firestore is currently unavailable",
         )
+
     except Exception as error:
-        logger.exception("Similar application search failed: %s", error)
+        logger.exception(
+            "Similar application search failed: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=500,
             detail="Unable to search for similar applications",
@@ -135,11 +208,18 @@ def list_saved_discoveries(
 
         documents = (
             db.collection("saved_discoveries")
-            .where("user_id", "==", str(current_user["id"]))
+            .where(
+                "user_id",
+                "==",
+                str(current_user["id"]),
+            )
             .stream()
         )
 
-        rows = [_serialize_discovery(doc) for doc in documents]
+        rows = [
+            _serialize_discovery(doc)
+            for doc in documents
+        ]
 
         rows.sort(
             key=lambda row: row.get("created_at") or "",
@@ -149,20 +229,32 @@ def list_saved_discoveries(
         return {"saved": rows}
 
     except GoogleAPICallError as error:
-        logger.error("Failed to list saved discoveries: %s", error)
+        logger.error(
+            "Failed to list saved discoveries: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=503,
             detail="Firestore is currently unavailable",
         )
+
     except Exception as error:
-        logger.exception("Failed to list saved discoveries: %s", error)
+        logger.exception(
+            "Failed to list saved discoveries: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=500,
             detail="Unable to load saved discoveries",
         )
 
 
-@router.post("/saved", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/saved",
+    status_code=status.HTTP_201_CREATED,
+)
 def save_discovery(
     data: SaveDiscoveryRequest,
     current_user: dict = Depends(get_current_user),
@@ -189,10 +281,15 @@ def save_discovery(
             if str(app_data.get("user_id")) != user_id:
                 raise HTTPException(
                     status_code=403,
-                    detail="You do not have permission to access this application",
+                    detail=(
+                        "You do not have permission "
+                        "to access this application"
+                    ),
                 )
 
-        external_id = str(data.external_id).strip()
+        external_id = str(
+            data.external_id
+        ).strip()
 
         if not external_id:
             raise HTTPException(
@@ -200,7 +297,11 @@ def save_discovery(
                 detail="external_id cannot be empty",
             )
 
-        document_id = _saved_document_id(user_id, external_id)
+        document_id = _saved_document_id(
+            user_id,
+            external_id,
+        )
+
         document_ref = (
             db.collection("saved_discoveries")
             .document(document_id)
@@ -225,7 +326,9 @@ def save_discovery(
             ),
             "metadata_json": data.metadata,
             "created_at": (
-                (existing_doc.to_dict() or {}).get("created_at")
+                (existing_doc.to_dict() or {}).get(
+                    "created_at"
+                )
                 if existing_doc.exists
                 else datetime.now(timezone.utc)
             ),
@@ -241,14 +344,24 @@ def save_discovery(
 
     except HTTPException:
         raise
+
     except GoogleAPICallError as error:
-        logger.error("Firestore save discovery failed: %s", error)
+        logger.error(
+            "Firestore save discovery failed: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=503,
             detail="Firestore is currently unavailable",
         )
+
     except Exception as error:
-        logger.exception("Failed to save discovery: %s", error)
+        logger.exception(
+            "Failed to save discovery: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=500,
             detail="Unable to save discovery",
@@ -264,7 +377,10 @@ def delete_saved_discovery(
         db = get_firestore_db()
         user_id = str(current_user["id"])
 
-        document_id = _saved_document_id(user_id, external_id)
+        document_id = _saved_document_id(
+            user_id,
+            external_id,
+        )
 
         document_ref = (
             db.collection("saved_discoveries")
@@ -281,18 +397,30 @@ def delete_saved_discovery(
 
         document_ref.delete()
 
-        return {"message": "Saved discovery removed"}
+        return {
+            "message": "Saved discovery removed"
+        }
 
     except HTTPException:
         raise
+
     except GoogleAPICallError as error:
-        logger.error("Firestore delete discovery failed: %s", error)
+        logger.error(
+            "Firestore delete discovery failed: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=503,
             detail="Firestore is currently unavailable",
         )
+
     except Exception as error:
-        logger.exception("Failed to delete discovery: %s", error)
+        logger.exception(
+            "Failed to delete discovery: %s",
+            error,
+        )
+
         raise HTTPException(
             status_code=500,
             detail="Unable to remove saved discovery",

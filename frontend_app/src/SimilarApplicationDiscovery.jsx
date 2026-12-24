@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Bookmark,
@@ -9,7 +10,13 @@ import {
   Info,
   Search,
   Sparkles,
+  Layers,
+  Newspaper,
+  ShieldAlert,
+  RefreshCw,
+  GitBranch,
 } from "lucide-react";
+
 import {
   discoverSimilarApps,
   getApplications,
@@ -17,42 +24,256 @@ import {
   removeSavedDiscovery,
   saveDiscovery,
 } from "./services/api";
+
 import "./SimilarApplicationDiscovery.css";
+
+const SECTIONS = [
+  {
+    key: "results",
+    title: "Similar Applications",
+    description: "Software products and platforms related to your application.",
+    icon: Layers,
+  },
+  {
+    key: "open_source_projects",
+    title: "Open-Source Projects",
+    description: "Public GitHub repositories relevant to your application.",
+    icon: GitBranch,
+  },
+  {
+    key: "industry_insights",
+    title: "Industry Insights",
+    description: "Industry articles, research and software comparisons.",
+    icon: Newspaper,
+  },
+  {
+    key: "unverified_results",
+    title: "Unverified Results",
+    description: "Potentially relevant results requiring further verification.",
+    icon: ShieldAlert,
+  },
+];
+
+const EMPTY_COUNTS = {
+  software_products: 0,
+  open_source_projects: 0,
+  industry_insights: 0,
+  unverified_results: 0,
+};
+
+function normalizeList(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    return value.split(",").map((item) => item.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function formatScore(value) {
+  const score = Number(value);
+  return Number.isFinite(score) ? `${score.toFixed(1)}%` : "N/A";
+}
+
+function getSectionCountKey(sectionKey) {
+  return {
+    results: "software_products",
+    open_source_projects: "open_source_projects",
+    industry_insights: "industry_insights",
+    unverified_results: "unverified_results",
+  }[sectionKey];
+}
+
+function ResultCard({
+  item,
+  saved,
+  saving,
+  onToggleSave,
+}) {
+  const technologies = normalizeList(item.technologies);
+  const features = normalizeList(item.features);
+  const sharedFeatures = normalizeList(item.shared_features);
+  const sharedTechnologies = normalizeList(item.shared_technologies);
+  const score = Number(item.similarity);
+  const hasScore = Number.isFinite(score);
+  const extId = item.external_id || item.name;
+
+  return (
+    <article className="sad-card" key={extId}>
+      <div className="sad-card-top">
+        <span className="sad-app-category">
+          {item.category || item.result_type?.replaceAll("_", " ") || "Discovered result"}
+        </span>
+
+        <button
+          type="button"
+          className={`sad-bookmark ${saved ? "is-saved" : ""}`}
+          onClick={() => onToggleSave(item)}
+          disabled={saving}
+          aria-label={saved ? "Remove saved result" : "Save result"}
+          title={saved ? "Remove saved result" : "Save result"}
+        >
+          {saved ? <BookmarkCheck size={19} /> : <Bookmark size={19} />}
+        </button>
+      </div>
+
+      <h3>{item.name || "Unnamed result"}</h3>
+
+      <p className="sad-description">
+        {item.description || "No description was provided by the source."}
+      </p>
+
+      {hasScore && (
+        <div className="sad-similarity">
+          <div className="sad-similarity-label">
+            <span>Estimated similarity</span>
+            <strong>{formatScore(score)}</strong>
+          </div>
+
+          <div
+            className="sad-progress"
+            role="progressbar"
+            aria-valuenow={Math.max(0, Math.min(100, score))}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              style={{
+                width: `${Math.max(0, Math.min(100, score))}%`,
+              }}
+            />
+          </div>
+
+          {item.explanation && (
+            <small className="sad-explanation">{item.explanation}</small>
+          )}
+        </div>
+      )}
+
+      {sharedTechnologies.length > 0 && (
+        <div className="sad-card-section">
+          <h4>Shared technologies</h4>
+          <div className="sad-tags">
+            {sharedTechnologies.map((tech) => (
+              <span key={tech}>{tech}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {technologies.length > 0 && (
+        <div className="sad-card-section">
+          <h4><Code size={15} /> Technologies found</h4>
+          <div className="sad-tags">
+            {technologies.map((tech) => (
+              <span key={tech}>{tech}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sharedFeatures.length > 0 && (
+        <div className="sad-card-section">
+          <h4>Shared capabilities</h4>
+          <div className="sad-tags">
+            {sharedFeatures.map((feature) => (
+              <span key={feature}>{feature}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {features.length > 0 && (
+        <div className="sad-card-section">
+          <h4>Features identified</h4>
+          <div className="sad-tags">
+            {features.map((feature) => (
+              <span key={feature}>{feature}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="sad-evidence">
+        <Info size={14} />
+        <span>{item.evidence_status || "Evidence status not provided."}</span>
+      </div>
+
+      {item.metadata_provenance && (
+        <div className="sad-provenance">
+          <span>Feature data: {item.metadata_provenance.features || "Unknown"}</span>
+          <span>Technology data: {item.metadata_provenance.technologies || "Unknown"}</span>
+        </div>
+      )}
+
+      {item.url && (
+        <a
+          className="sad-website-link"
+          href={item.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Visit source <ExternalLink size={15} />
+        </a>
+      )}
+    </article>
+  );
+}
 
 function SimilarApplicationDiscovery({ onNavigate }) {
   const [applications, setApplications] = useState([]);
   const [selectedAppId, setSelectedAppId] = useState("");
   const [queryText, setQueryText] = useState("");
   const [technologies, setTechnologies] = useState("");
-  const [category, setCategory] = useState("All");
+  const [category, setCategory] = useState("");
   const [includeGitHub, setIncludeGitHub] = useState(true);
 
-  const [results, setResults] = useState([]);
-  const [sourcesUsed, setSourcesUsed] = useState([]);
+  const [discoveryData, setDiscoveryData] = useState(null);
   const [savedIds, setSavedIds] = useState(new Set());
+
   const [loading, setLoading] = useState(false);
+  const [savingId, setSavingId] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [showSavedOnly, setShowSavedOnly] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([getApplications(), getSavedDiscoveries()]).then(
-      ([appsRes, savedRes]) => {
-        if (!active) return;
-        if (appsRes.status === "fulfilled") {
-          const list = Array.isArray(appsRes.value) ? appsRes.value : [];
-          setApplications(list);
-          if (list.length > 0) {
-            setSelectedAppId(String(list[0].id));
-            setQueryText(list[0].description || list[0].app_name || "");
-            setTechnologies(list[0].technologies || "");
-          }
-        }
-        if (savedRes.status === "fulfilled") {
-          setSavedIds(new Set((savedRes.value.saved || []).map((s) => s.external_id)));
+
+    async function loadInitialData() {
+      const [appsResult, savedResult] = await Promise.allSettled([
+        getApplications(),
+        getSavedDiscoveries(),
+      ]);
+
+      if (!active) return;
+
+      if (appsResult.status === "fulfilled") {
+        const response = appsResult.value;
+        const list = Array.isArray(response)
+          ? response
+          : response?.applications || [];
+
+        setApplications(list);
+
+        if (list.length > 0) {
+          const first = list[0];
+          setSelectedAppId(String(first.id));
+          setQueryText(first.description || first.app_name || "");
+          setTechnologies(normalizeList(first.technologies).join(", "));
+          setCategory(first.category || "");
         }
       }
-    );
+
+      if (savedResult.status === "fulfilled") {
+        const saved = savedResult.value?.saved || [];
+        setSavedIds(
+          new Set(saved.map((item) => item.external_id).filter(Boolean))
+        );
+      }
+    }
+
+    loadInitialData();
+
     return () => {
       active = false;
     };
@@ -60,33 +281,53 @@ function SimilarApplicationDiscovery({ onNavigate }) {
 
   const handleSelectApp = (id) => {
     setSelectedAppId(id);
-    const app = applications.find((a) => String(a.id) === String(id));
+
+    const app = applications.find(
+      (item) => String(item.id) === String(id)
+    );
+
     if (app) {
       setQueryText(app.description || app.app_name || "");
-      setTechnologies(app.technologies || "");
+      setTechnologies(normalizeList(app.technologies).join(", "));
+      setCategory(app.category || "");
+    } else {
+      setQueryText("");
+      setTechnologies("");
+      setCategory("");
     }
   };
 
   const runDiscovery = async (event) => {
-    if (event) event.preventDefault();
+    event.preventDefault();
+
+    if (!queryText.trim() && !selectedAppId) {
+      setError("Select an application or enter an application description.");
+      return;
+    }
+
     setLoading(true);
     setError("");
+    setSuccess("");
+    setDiscoveryData(null);
+
     try {
-      const app = applications.find((a) => String(a.id) === String(selectedAppId));
-      const res = await discoverSimilarApps({
+      const app = applications.find(
+        (item) => String(item.id) === String(selectedAppId)
+      );
+
+      const response = await discoverSimilarApps({
         application_id: app ? app.id : null,
-        app_name: app ? app.app_name : "",
-        description: queryText,
-        technologies: technologies
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
-        category: category === "All" ? "" : category,
+        app_name: app?.app_name || "",
+        description: queryText.trim(),
+        technologies: normalizeList(technologies),
+        features: normalizeList(app?.features),
+        category: category.trim(),
         include_github: includeGitHub,
         top_k: 10,
       });
-      setResults(res.results || []);
-      setSourcesUsed(res.sources_used || []);
+
+      setDiscoveryData(response);
+      setShowSavedOnly(false);
     } catch (err) {
       setError(err.message || "Unable to discover similar applications.");
     } finally {
@@ -96,50 +337,86 @@ function SimilarApplicationDiscovery({ onNavigate }) {
 
   const toggleSave = async (item) => {
     const extId = item.external_id || item.name;
-    const isSaved = savedIds.has(extId);
+
+    if (!extId) return;
+
+    setSavingId(extId);
+    setError("");
+    setSuccess("");
+
     try {
-      if (isSaved) {
+      if (savedIds.has(extId)) {
         await removeSavedDiscovery(extId);
-        setSavedIds((prev) => {
-          const next = new Set(prev);
+
+        setSavedIds((previous) => {
+          const next = new Set(previous);
           next.delete(extId);
           return next;
         });
+
+        setSuccess("Result removed from saved discoveries.");
       } else {
         await saveDiscovery({
-          application_id: selectedAppId ? Number(selectedAppId) : null,
+          application_id: selectedAppId || null,
           external_id: extId,
-          app_name: item.name,
-          category: item.category || "",
-          similarity_score: item.similarity,
+          app_name: item.name || "Unnamed application",
+          category: item.category || category || "",
+          similarity_score: item.similarity ?? null,
           metadata: item,
         });
-        setSavedIds((prev) => new Set(prev).add(extId));
+
+        setSavedIds((previous) => new Set(previous).add(extId));
+        setSuccess("Result saved successfully.");
       }
     } catch (err) {
-      setError(err.message || "Could not update saved bookmark.");
+      setError(err.message || "Could not update saved discovery.");
+    } finally {
+      setSavingId("");
     }
   };
 
-  const visibleResults = showSavedOnly
-    ? results.filter((r) => savedIds.has(r.external_id || r.name))
-    : results;
+  const resultSections = useMemo(() => {
+    if (!discoveryData) return {};
+
+    return {
+      results: Array.isArray(discoveryData.results)
+        ? discoveryData.results
+        : [],
+      open_source_projects: Array.isArray(discoveryData.open_source_projects)
+        ? discoveryData.open_source_projects
+        : [],
+      industry_insights: Array.isArray(discoveryData.industry_insights)
+        ? discoveryData.industry_insights
+        : [],
+      unverified_results: Array.isArray(discoveryData.unverified_results)
+        ? discoveryData.unverified_results
+        : [],
+    };
+  }, [discoveryData]);
+
+  const classification = discoveryData?.classification_summary || EMPTY_COUNTS;
+
+  const visibleCount = Object.values(resultSections).reduce(
+    (total, items) => total + items.length,
+    0
+  );
 
   return (
     <div className="sad-page">
-      <div className="sad-header">
+      <header className="sad-header">
         <div>
           <span className="sad-eyebrow">APPLICATION INTELLIGENCE</span>
           <h1>Similar Application Discovery</h1>
           <p>
-            Discover functionally similar public applications using description
-            embeddings, technology overlap, and curated/GitHub sources.
+            Discover related software products, open-source projects and
+            industry insights using live external search.
           </p>
         </div>
+
         <div className="sad-header-icon">
           <Globe size={28} />
         </div>
-      </div>
+      </header>
 
       {error && (
         <div className="sad-notice" role="alert">
@@ -148,155 +425,236 @@ function SimilarApplicationDiscovery({ onNavigate }) {
         </div>
       )}
 
+      {success && (
+        <div className="sad-success" role="status">
+          {success}
+        </div>
+      )}
+
       <form className="sad-selector" onSubmit={runDiscovery}>
         <label htmlFor="sad-app">Select your application</label>
+
         <div className="sad-selector-row">
           <select
             id="sad-app"
             value={selectedAppId}
-            onChange={(e) => handleSelectApp(e.target.value)}
+            onChange={(event) => handleSelectApp(event.target.value)}
           >
             <option value="">Custom search query</option>
             {applications.map((app) => (
               <option key={app.id} value={String(app.id)}>
-                {app.app_name}
+                {app.app_name || app.name || `Application ${app.id}`}
               </option>
             ))}
           </select>
 
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="All">All Categories</option>
-            <option value="Monitoring">Monitoring & Analytics</option>
-            <option value="Backend">Backend Platform</option>
-            <option value="Analytics">Analytics & BI</option>
-            <option value="Agriculture">Agriculture</option>
-            <option value="Code Analysis">Code Analysis</option>
-            <option value="E-Commerce">E-Commerce & SaaS</option>
-          </select>
+          <input
+            type="text"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            placeholder="Application category"
+            aria-label="Application category"
+          />
         </div>
 
-        <div className="sad-selector-row" style={{ marginTop: 12 }}>
-          <input
-            style={{ flex: 2, padding: "10px 14px", borderRadius: 10, border: "1px solid #cbd5e1" }}
-            type="text"
+        <div className="sad-selector-row sad-input-row">
+          <textarea
             placeholder="Describe what your application does..."
             value={queryText}
-            onChange={(e) => setQueryText(e.target.value)}
+            onChange={(event) => setQueryText(event.target.value)}
+            rows={3}
           />
+
           <input
-            style={{ flex: 1, padding: "10px 14px", borderRadius: 10, border: "1px solid #cbd5e1" }}
             type="text"
-            placeholder="Tech stack (React, FastAPI, MySQL)"
+            placeholder="Technologies (Python, React, FastAPI)"
             value={technologies}
-            onChange={(e) => setTechnologies(e.target.value)}
+            onChange={(event) => setTechnologies(event.target.value)}
           />
         </div>
 
-        <div className="sad-selector-row" style={{ marginTop: 12, justifyContent: "space-between", alignItems: "center" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0, fontWeight: 500 }}>
+        <div className="sad-form-footer">
+          <label className="sad-checkbox">
             <input
               type="checkbox"
               checked={includeGitHub}
-              onChange={(e) => setIncludeGitHub(e.target.checked)}
+              onChange={(event) => setIncludeGitHub(event.target.checked)}
             />
             Include public GitHub repository search
           </label>
-          <button type="submit" className="sad-next-button" style={{ margin: 0 }} disabled={loading}>
-            <Sparkles size={16} />
-            {loading ? "Discovering..." : "Find Similar Applications"}
+
+          <button
+            type="submit"
+            className="sad-next-button"
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <RefreshCw size={16} className="sad-spin" />
+                Discovering...
+              </>
+            ) : (
+              <>
+                <Sparkles size={16} />
+                Find Similar Applications
+              </>
+            )}
           </button>
         </div>
       </form>
 
-      <div className="sad-results-heading">
-        <div>
-          <h2>Discovery Results</h2>
-          <p>
-            {visibleResults.length} applications ranked
-            {sourcesUsed.length > 0 ? ` · Sources: ${sourcesUsed.join(", ")}` : ""}
-          </p>
-        </div>
-        <button
-          type="button"
-          className={showSavedOnly ? "sad-saved-active" : "sad-saved-button"}
-          onClick={() => setShowSavedOnly(!showSavedOnly)}
-        >
-          <Bookmark size={16} />
-          {showSavedOnly ? "Show All" : `Saved (${savedIds.size})`}
-        </button>
-      </div>
+      {discoveryData && (
+        <>
+          <section className="sad-summary">
+            <div className="sad-summary-heading">
+              <div>
+                <span className="sad-eyebrow">DISCOVERY OVERVIEW</span>
+                <h2>Classification Summary</h2>
+              </div>
 
-      {visibleResults.length === 0 ? (
-        <div className="sad-empty">
-          <Search size={32} />
-          <h3>{loading ? "Searching similar applications..." : "Run a discovery search"}</h3>
-          <p>Click "Find Similar Applications" above to rank matches with explanations.</p>
-        </div>
-      ) : (
-        <div className="sad-grid">
-          {visibleResults.map((app) => {
-            const extId = app.external_id || app.name;
-            const saved = savedIds.has(extId);
+              <span className="sad-live-label">
+                Live external search
+              </span>
+            </div>
+
+            <div className="sad-summary-grid">
+              {SECTIONS.map((section) => {
+                const Icon = section.icon;
+                const count = Number(
+                  classification[getSectionCountKey(section.key)] || 0
+                );
+
+                return (
+                  <div className="sad-summary-card" key={section.key}>
+                    <Icon size={20} />
+                    <strong>{count}</strong>
+                    <span>{section.title}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="sad-metadata">
+              <span>
+                Candidates evaluated:{" "}
+                <strong>{discoveryData.total_candidates_evaluated ?? 0}</strong>
+              </span>
+
+              <span>
+                Sources:{" "}
+                <strong>
+                  {(discoveryData.sources_used || []).join(", ") || "Not provided"}
+                </strong>
+              </span>
+
+              <span>
+                Search provider:{" "}
+                <strong>{discoveryData.search_provider || "Not provided"}</strong>
+              </span>
+
+              {discoveryData.search_usage?.credits != null && (
+                <span>
+                  Credits used:{" "}
+                  <strong>{discoveryData.search_usage.credits}</strong>
+                </span>
+              )}
+            </div>
+          </section>
+
+          <div className="sad-results-heading">
+            <div>
+              <h2>Discovery Results</h2>
+              <p>{visibleCount} displayed results across all categories</p>
+            </div>
+
+            <button
+              type="button"
+              className={showSavedOnly ? "sad-saved-active" : "sad-saved-button"}
+              onClick={() => setShowSavedOnly((previous) => !previous)}
+            >
+              <Bookmark size={16} />
+              {showSavedOnly ? "Show All" : `Saved (${savedIds.size})`}
+            </button>
+          </div>
+
+          {SECTIONS.map((section) => {
+            const Icon = section.icon;
+            const items = resultSections[section.key] || [];
+
+            const filteredItems = showSavedOnly
+              ? items.filter((item) =>
+                  savedIds.has(item.external_id || item.name)
+                )
+              : items;
+
+            if (filteredItems.length === 0) return null;
+
             return (
-              <article className="sad-card" key={extId}>
-                <div className="sad-card-top">
-                  <span className="sad-app-category">{app.category}</span>
-                  <button
-                    type="button"
-                    className="sad-bookmark"
-                    onClick={() => toggleSave(app)}
-                    aria-label={saved ? "Remove saved application" : "Save application"}
-                  >
-                    {saved ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}
-                  </button>
-                </div>
-
-                <h3>{app.name}</h3>
-                <p className="sad-description">{app.description}</p>
-
-                <div className="sad-similarity">
-                  <div className="sad-similarity-label">
-                    <span>Similarity score</span>
-                    <strong>{app.similarity}%</strong>
-                  </div>
-                  <div className="sad-progress">
-                    <div style={{ width: `${app.similarity}%` }} />
-                  </div>
-                  <small style={{ color: "#475569", display: "block", marginTop: 6 }}>
-                    {app.explanation}
-                  </small>
-                </div>
-
-                {(app.technologies || []).length > 0 && (
-                  <div className="sad-card-section">
-                    <h4><Code size={15} /> Technologies</h4>
-                    <div className="sad-tags">
-                      {app.technologies.slice(0, 6).map((tech) => (
-                        <span key={tech}>{tech}</span>
-                      ))}
+              <section className="sad-section" key={section.key}>
+                <div className="sad-section-heading">
+                  <div className="sad-section-title">
+                    <Icon size={21} />
+                    <div>
+                      <h2>{section.title}</h2>
+                      <p>{section.description}</p>
                     </div>
                   </div>
-                )}
 
-                {app.url && (
-                  <a
-                    className="sad-website-link"
-                    href={app.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {app.source || "View source"} <ExternalLink size={15} />
-                  </a>
-                )}
-              </article>
+                  <span className="sad-section-count">
+                    {filteredItems.length}
+                  </span>
+                </div>
+
+                <div className="sad-grid">
+                  {filteredItems.map((item, index) => {
+                    const extId = item.external_id || `${section.key}-${index}`;
+
+                    return (
+                      <ResultCard
+                        key={extId}
+                        item={item}
+                        saved={savedIds.has(item.external_id || item.name)}
+                        saving={savingId === (item.external_id || item.name)}
+                        onToggleSave={toggleSave}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
+
+          {showSavedOnly && visibleCount > 0 && (
+            <p className="sad-saved-note">
+              Showing saved results from the latest discovery response.
+              Saved results from earlier searches are not loaded into these sections.
+            </p>
+          )}
+
+          {showSavedOnly && visibleCount === 0 && (
+            <div className="sad-empty">
+              <Bookmark size={32} />
+              <h3>No saved results in this search</h3>
+              <p>Run a search and save relevant results to view them here.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {!discoveryData && (
+        <div className="sad-empty">
+          <Search size={32} />
+          <h3>{loading ? "Searching applications..." : "Ready for discovery"}</h3>
+          <p>
+            Select an application or enter a description, then start a discovery
+            search to view matching software and industry information.
+          </p>
         </div>
       )}
 
       <button
         type="button"
-        className="sad-next-button"
+        className="sad-next-button sad-continue-button"
         onClick={() => onNavigate?.("Feature Comparison")}
       >
         Continue to Feature Comparison <ArrowRight size={18} />

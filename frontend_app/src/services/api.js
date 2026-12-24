@@ -1,3 +1,4 @@
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -15,6 +16,7 @@ export function getAuthToken() {
 export function getLoggedInUser() {
   const raw = localStorage.getItem("appscale_user");
   if (!raw) return null;
+
   try {
     return JSON.parse(raw);
   } catch {
@@ -46,6 +48,7 @@ export async function apiRequest(endpoint, options = {}) {
   };
 
   let response;
+
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
@@ -63,6 +66,7 @@ export async function apiRequest(endpoint, options = {}) {
     if (response.status === 401 && !endpoint.startsWith("/api/auth/login")) {
       logoutUser();
     }
+
     throw new Error(
       data.detail || data.message || `Request failed (${response.status})`
     );
@@ -82,13 +86,17 @@ export async function registerUser(userData) {
     method: "POST",
     body: JSON.stringify(userData),
   });
+
   if (data.access_token) {
     localStorage.setItem("appscale_token", data.access_token);
+
     if (data.user) {
       localStorage.setItem("appscale_user", JSON.stringify(data.user));
     }
+
     emitAuthChange();
   }
+
   return data;
 }
 
@@ -97,9 +105,11 @@ export async function loginUser(credentials) {
     method: "POST",
     body: JSON.stringify(credentials),
   });
+
   localStorage.setItem("appscale_token", data.access_token);
   localStorage.setItem("appscale_user", JSON.stringify(data.user));
   emitAuthChange();
+
   return data;
 }
 
@@ -107,7 +117,7 @@ export function fetchCurrentUser() {
   return apiRequest("/api/auth/me");
 }
 
-// Applications (Module 1)
+// Applications
 export function getApplications() {
   return apiRequest("/api/applications/");
 }
@@ -132,13 +142,26 @@ export function deleteApplication(id) {
   });
 }
 
-// Analysis (Module 2)
+// Inspect ZIP before creating or updating an application
+export function inspectApplicationZip(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiRequest("/api/applications/inspect-zip", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+// Analysis
 export function uploadProjectForAnalysis(file, applicationId = null) {
   const formData = new FormData();
   formData.append("file", file);
+
   if (applicationId !== null && applicationId !== "") {
     formData.append("application_id", String(applicationId));
   }
+
   return apiRequest("/api/analysis/upload", {
     method: "POST",
     body: formData,
@@ -176,7 +199,7 @@ export function getAnalysisHistory() {
   return apiRequest("/api/analysis/history");
 }
 
-// Discovery (Module 3)
+// Discovery
 export function discoverSimilarApps(payload) {
   return apiRequest("/api/discovery/search", {
     method: "POST",
@@ -201,7 +224,7 @@ export function removeSavedDiscovery(externalId) {
   });
 }
 
-// Comparison (Module 4)
+// Comparison
 export function compareFeatures(payload) {
   return apiRequest("/api/comparison/compare", {
     method: "POST",
@@ -213,7 +236,7 @@ export function getComparisonHistory() {
   return apiRequest("/api/comparison/history");
 }
 
-// Recommendations (Module 5)
+// Recommendations
 export function generateRecommendations(payload) {
   return apiRequest("/api/recommendations/generate", {
     method: "POST",
@@ -222,7 +245,10 @@ export function generateRecommendations(payload) {
 }
 
 export function getRecommendations(applicationId = null) {
-  const query = applicationId ? `?application_id=${applicationId}` : "";
+  const query = applicationId
+    ? `?application_id=${encodeURIComponent(applicationId)}`
+    : "";
+
   return apiRequest(`/api/recommendations/${query}`);
 }
 
@@ -233,7 +259,7 @@ export function updateRecommendationStatus(id, status) {
   });
 }
 
-// Simulations (Modules 6-11, 14, 15)
+// Simulations
 export function runGrowthSimulation(payload) {
   return apiRequest("/api/simulation/growth", {
     method: "POST",
@@ -294,10 +320,11 @@ export function getSimulationHistory(simulationType = "") {
   const query = simulationType
     ? `?simulation_type=${encodeURIComponent(simulationType)}`
     : "";
+
   return apiRequest(`/api/simulation/history${query}`);
 }
 
-// Monitoring (Module 13)
+// Monitoring
 export function recordMonitoringMetric(payload) {
   return apiRequest("/api/monitoring/metrics", {
     method: "POST",
@@ -306,10 +333,12 @@ export function recordMonitoringMetric(payload) {
 }
 
 export function getMonitoringMetrics(applicationId) {
-  return apiRequest(`/api/monitoring/metrics/${applicationId}`);
+  return apiRequest(
+    `/api/monitoring/metrics/${encodeURIComponent(applicationId)}`
+  );
 }
 
-// Reports (Module 16)
+// Reports
 export function generateReport(payload) {
   return apiRequest("/api/reports/generate", {
     method: "POST",
@@ -322,5 +351,5 @@ export function getReports() {
 }
 
 export function getReportDownloadUrl(reportId, format = "json") {
-  return `${API_BASE_URL}/api/reports/${reportId}/download?format=${format}`;
+  return `${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/download?format=${encodeURIComponent(format)}`;
 }
